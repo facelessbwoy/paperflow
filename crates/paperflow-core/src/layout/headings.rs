@@ -164,7 +164,7 @@ mod tests {
             block("Body paragraph text goes here.", 0.0, 10.0, false),
             block("Development and launch", 28.0, 18.0, true),
         ];
-        infer_headings(&mut blocks, Some(10.0));
+        infer_headings(&mut blocks, Some(10.0), Some("sans"));
         assert!(blocks[1].heading.is_some());
     }
 }
