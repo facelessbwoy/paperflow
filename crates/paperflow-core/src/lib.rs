@@ -4,7 +4,7 @@
 //! then groups positioned glyphs into lines and blocks, infers headings, and
 //! emits Markdown. This keeps the public model independent of pdfplumber.
 
-use pdfplumber::{Pdf, TextOptions};
+use pdfplumber::Pdf;
 use std::fmt;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
