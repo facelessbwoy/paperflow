@@ -12,9 +12,20 @@ pub(crate) fn document_body_size(spans: &[TextSpan]) -> Option<f64> {
         .map(|(bucket, _)| bucket as f64 / 2.0)
 }
 
+/// Calculate the character-weighted dominant font family for body text.
+pub(crate) fn document_body_family(spans: &[TextSpan]) -> Option<String> {
+    let mut families: HashMap<String, usize> = HashMap::new();
+    for span in spans {
+        *families.entry(normalized_family(&span.font_name)).or_default()
+            += span.text.chars().count().max(1);
+    }
+    families.into_iter().max_by_key(|(_, weight)| *weight)
+        .map(|(family, _)| family)
+}
+
 /// Infer headings using a character-weighted document body-size baseline and
 /// multiple independent typographic/structural signals.
-pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>) {
+pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>, body_family: Option<&str>) {
     let Some(body_size) = body_size.filter(|size| *size > 0.0) else { return; };
     if blocks.is_empty() { return; }
 
@@ -51,8 +62,10 @@ pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>) {
         }
         let dominant_family = family_counts.into_iter()
             .max_by_key(|(_, count)| *count).map(|(family, _)| family);
-        let family_is_distinct = dominant_family.as_deref()
-            .is_some_and(|family| family.starts_with("sans") || family.contains("display"));
+        let family_is_distinct = match (dominant_family.as_deref(), body_family) {
+            (Some(candidate), Some(body)) => candidate != body,
+            _ => false,
+        };
 
         let previous_gap = blocks[..index].iter().rev()
             .find(|previous| horizontally_related(previous, &blocks[index]))
