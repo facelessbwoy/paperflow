@@ -225,6 +225,9 @@ fn group_spans_into_lines(spans: &[TextSpan]) -> Vec<TextLine> {
                     && (last.font_size - span.font_size).abs() < 0.2
                     && last.bold == span.bold && last.italic == span.italic;
                 if same_style && gap <= span.font_size.max(1.0) * 1.5 {
+                    if gap > span.font_size.max(1.0) * 0.22 && !last.text.ends_with(' ') {
+                        last.text.push(' ');
+                    }
                     last.text.push_str(&span.text);
                     last.bbox = last.bbox.union(span.bbox);
                     continue;
@@ -263,8 +266,14 @@ fn group_lines_into_blocks(lines: Vec<TextLine>) -> Vec<TextBlock> {
             let previous = block.lines.last().expect("blocks always contain a line");
             let vertical_gap = line.bbox.y0 - previous.bbox.y1;
             let aligned = (line.bbox.x0 - previous.bbox.x0).abs() < 28.0;
+            let previous_size = previous.spans.iter().map(|span| span.font_size)
+                .sum::<f64>() / previous.spans.len().max(1) as f64;
+            let current_size = line.spans.iter().map(|span| span.font_size)
+                .sum::<f64>() / line.spans.len().max(1) as f64;
+            let same_scale = (previous_size - current_size).abs()
+                <= previous_size.max(current_size) * 0.22;
             vertical_gap >= -2.0 && vertical_gap <= 1.8 * line.spans.iter()
-                .map(|span| span.font_size).fold(10.0_f64, f64::max) && aligned
+                .map(|span| span.font_size).fold(10.0_f64, f64::max) && aligned && same_scale
         });
         if append {
             let block = blocks.last_mut().expect("block exists");
