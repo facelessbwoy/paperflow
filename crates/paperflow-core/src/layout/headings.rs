@@ -115,7 +115,7 @@ fn normalized_family(name: &str) -> String {
     } else if lower.contains("serif") || lower.contains("times") {
         "serif".to_owned()
     } else {
-        lower.split(|c| matches!(c, '-' | '_' | '+')).next().unwrap_or(&lower).to_owned()
+        lower.split(['-', '_', '+']).next().unwrap_or(&lower).to_owned()
     }
 }
 
