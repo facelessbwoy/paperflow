@@ -1,11 +1,14 @@
 use pdfplumber::Pdf;
 use crate::layout::{build_page_blocks, group_spans_into_lines};
+use crate::layout::headings::document_body_size;
 use crate::model::{BoundingBox, Document, DocumentPage, TextSpan, ConversionError};
 
-/// Parse a PDF into PaperFlow's geometry-aware document model.
+/// Parse a PDF into a geometry-aware document model. Typography baselines are
+/// calculated once across all pages before heading inference is applied.
 pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
     let pdf = Pdf::open_bytes(pdf_bytes, None).map_err(ConversionError::from_backend)?;
-    let mut pages = Vec::new();
+    let mut extracted = Vec::new();
+    let mut all_spans = Vec::new();
 
     for (index, page_result) in pdf.pages().into_iter().enumerate() {
         let page = page_result.map_err(ConversionError::from_backend)?;
@@ -30,9 +33,16 @@ pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
                 }
             }).collect();
 
+        all_spans.extend(spans.iter().cloned());
         let lines = group_spans_into_lines(&spans, page_width);
-        let blocks = build_page_blocks(lines.clone(), page_width);
-        pages.push(DocumentPage { page_number: index + 1, spans, lines, blocks });
+        extracted.push((index + 1, spans, lines, page_width));
     }
+
+    let body_size = document_body_size(&all_spans);
+    let pages = extracted.into_iter().map(|(page_number, spans, lines, page_width)| {
+        let blocks = build_page_blocks(lines.clone(), page_width, body_size);
+        DocumentPage { page_number, spans, lines, blocks }
+    }).collect();
+
     Ok(Document { pages })
 }
