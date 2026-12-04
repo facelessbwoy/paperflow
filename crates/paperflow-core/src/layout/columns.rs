@@ -154,7 +154,7 @@ mod tests {
             line("right", 110.0, 30.0, 180.0, 40.0),
             line("right next", 110.0, 43.0, 180.0, 53.0),
         ];
-        let blocks = build_page_blocks(lines, 200.0, Some(10.0));
+        let blocks = build_page_blocks(lines, 200.0, Some(10.0), Some("serif"));
         assert_eq!(blocks[0].text, "full width title");
         assert!(blocks.iter().position(|b| b.text.contains("left next"))
             < blocks.iter().position(|b| b.text.contains("right")));
