@@ -70,7 +70,7 @@ mod layout_tests {
             TextLine { text: "left two".into(), bbox: BoundingBox { x0: 0.0, y0: 12.0, x1: 40.0, y1: 20.0 }, spans: vec![span("left", 0.0, 20.0, 12.0)] },
             TextLine { text: "right two".into(), bbox: BoundingBox { x0: 60.0, y0: 12.0, x1: 100.0, y1: 20.0 }, spans: vec![span("right", 60.0, 80.0, 12.0)] },
         ];
-        let blocks = layout::build_page_blocks(lines, 100.0, Some(10.0);
+        let blocks = layout::build_page_blocks(lines, 100.0, Some(10.0));
         assert!(blocks[0].text.contains("left one"));
         assert!(blocks[0].text.contains("left two"));
         assert!(blocks[1].text.contains("right one"));
