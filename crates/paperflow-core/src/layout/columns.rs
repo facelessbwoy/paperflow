@@ -76,7 +76,7 @@ fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
         }
     }
     if let Some((gap, position)) = y_gap {
-        let threshold = (height * 0.008).max(3.0);
+        let threshold = (height * 0.018).max(7.0);
         if gap >= threshold {
             candidates.push(Cut { axis: Axis::Y, position, score: gap / height });
         }
