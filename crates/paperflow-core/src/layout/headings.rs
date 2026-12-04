@@ -1,31 +1,145 @@
+use std::collections::HashMap;
 use crate::model::{HeadingLevel, TextBlock, TextSpan};
 
-pub(crate) fn infer_headings(blocks: &mut [TextBlock]) {
-    let mut sizes: Vec<f64> = blocks.iter()
-        .flat_map(|block| block.lines.iter()
-            .flat_map(|line| line.spans.iter().map(|span| span.font_size)))
-        .filter(|size| *size > 0.0)
-        .collect();
-    if sizes.is_empty() { return; }
-    sizes.sort_by(f64::total_cmp);
-    let body_size = sizes[sizes.len() / 2];
+/// Infer headings using a character-weighted document body-size baseline and
+/// multiple independent typographic/structural signals.
+pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>) {
+    let Some(body_size) = body_size.filter(|size| *size > 0.0) else { return; };
+    if blocks.is_empty() { return; }
 
-    for block in blocks {
-        let spans: Vec<&TextSpan> = block.lines.iter()
+    let mut typical_gaps = Vec::new();
+    for pair in blocks.windows(2) {
+        let gap = pair[1].bbox.y0 - pair[0].bbox.y1;
+        if gap >= 0.0 && horizontally_related(&pair[0], &pair[1]) {
+            typical_gaps.push(gap);
+        }
+    }
+    typical_gaps.sort_by(f64::total_cmp);
+    let normal_gap = typical_gaps.get(typical_gaps.len() / 2).copied().unwrap_or(0.0);
+
+    for index in 0..blocks.len() {
+        let spans: Vec<&TextSpan> = blocks[index].lines.iter()
             .flat_map(|line| line.spans.iter()).collect();
-        if spans.is_empty() || block.text.chars().count() > 120 || block.lines.len() > 2 {
+        let text = blocks[index].text.trim();
+        if spans.is_empty() || text.is_empty()
+            || text.chars().count() > 150 || blocks[index].lines.len() > 3
+        {
             continue;
         }
-        let average_size = spans.iter().map(|span| span.font_size).sum::<f64>() / spans.len() as f64;
-        let bold_ratio = spans.iter().filter(|span| span.bold).count() as f64 / spans.len() as f64;
-        if average_size < body_size * 1.12 { continue; }
 
-        block.heading = Some(if average_size >= body_size * 1.65 {
+        let char_weight = spans.iter().map(|span| span.text.chars().count().max(1)).sum::<usize>() as f64;
+        let average_size = spans.iter().map(|span| span.font_size
+            * span.text.chars().count().max(1) as f64).sum::<f64>() / char_weight;
+        let bold_ratio = spans.iter().filter(|span| span.bold).count() as f64 / spans.len() as f64;
+        let italic_ratio = spans.iter().filter(|span| span.italic).count() as f64 / spans.len() as f64;
+
+        let mut family_counts: HashMap<String, usize> = HashMap::new();
+        for span in &spans {
+            let family = normalized_family(&span.font_name);
+            *family_counts.entry(family).or_default() += span.text.chars().count().max(1);
+        }
+        let dominant_family = family_counts.into_iter()
+            .max_by_key(|(_, count)| *count).map(|(family, _)| family);
+        let family_is_distinct = dominant_family.as_deref()
+            .is_some_and(|family| family.starts_with("sans") || family.contains("display"));
+
+        let previous_gap = blocks[..index].iter().rev()
+            .find(|previous| horizontally_related(previous, &blocks[index]))
+            .map(|previous| (blocks[index].bbox.y0 - previous.bbox.y1).max(0.0))
+            .unwrap_or(0.0);
+        let whitespace_signal = normal_gap > 0.0 && previous_gap > normal_gap * 1.45;
+        let structural_signal = looks_structural(text)
+            && text.split_whitespace().count() <= 14
+            && !text.ends_with(['.', ',', ';']);
+
+        let scale = average_size / body_size;
+        let mut score = 0.0;
+        if scale >= 1.15 { score += 2.0; }
+        if bold_ratio >= 0.65 { score += 2.0; }
+        if italic_ratio >= 0.65 { score += 0.5; }
+        if family_is_distinct { score += 0.5; }
+        if whitespace_signal { score += 1.0; }
+        if structural_signal { score += 1.5; }
+
+        // Avoid promoting ordinary bold emphasis inside a sentence.
+        let sentence_like = text.split_whitespace().count() > 16 || text.ends_with('.');
+        if sentence_like || score < 2.5 { continue; }
+
+        blocks[index].heading = Some(if scale >= 1.65 && score >= 3.5 {
             HeadingLevel::H1
-        } else if average_size >= body_size * 1.35 || bold_ratio > 0.8 {
+        } else if scale >= 1.30 || (score >= 4.0 && structural_signal) {
             HeadingLevel::H2
         } else {
             HeadingLevel::H3
         });
+    }
+}
+
+fn horizontally_related(a: &TextBlock, b: &TextBlock) -> bool {
+    let overlap = (a.bbox.x1.min(b.bbox.x1) - a.bbox.x0.max(b.bbox.x0)).max(0.0);
+    let narrower = a.bbox.width().min(b.bbox.width()).max(1.0);
+    overlap / narrower >= 0.35
+}
+
+fn normalized_family(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("sans") || lower.contains("arial") || lower.contains("helvetica") {
+        "sans".to_owned()
+    } else if lower.contains("display") {
+        "display".to_owned()
+    } else if lower.contains("serif") || lower.contains("times") {
+        "serif".to_owned()
+    } else {
+        lower.split(['-', '_', '+']).next().unwrap_or(&lower).to_owned()
+    }
+}
+
+fn looks_structural(text: &str) -> bool {
+    let trimmed = text.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let words = trimmed.split_whitespace().count();
+    let numbered = trimmed.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && (trimmed.contains('.') || trimmed.contains(')'));
+    let chapter = lower.starts_with("chapter ") || lower.starts_with("section ");
+    let roman = ["i.", "ii.", "iii.", "iv.", "v.", "vi.", "vii.", "viii.", "ix.", "x."]
+        .iter().any(|prefix| lower.starts_with(prefix));
+    numbered || chapter || roman || (words <= 8 && !trimmed.ends_with(['.', ',', ';', ':']))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{BoundingBox, TextLine};
+
+    fn block(text: &str, y: f64, size: f64, bold: bool) -> TextBlock {
+        let bbox = BoundingBox { x0: 10.0, y0: y, x1: 10.0 + text.len() as f64 * size * 0.5, y1: y + size };
+        let span = TextSpan {
+            text: text.into(), bbox, font_name: "Test-Sans".into(),
+            font_size: size, bold, italic: false,
+        };
+        TextBlock { text: text.into(), bbox, lines: vec![TextLine {
+            text: text.into(), bbox, spans: vec![span],
+        }], heading: None }
+    }
+
+    #[test]
+    fn promotes_bold_body_sized_structural_subheading() {
+        let mut blocks = vec![
+            block("A paragraph of ordinary body copy.", 0.0, 10.0, false),
+            block("New capital:", 24.0, 10.0, true),
+            block("More ordinary body copy follows here.", 44.0, 10.0, false),
+        ];
+        infer_headings(&mut blocks, Some(10.0));
+        assert_eq!(blocks[1].heading, Some(HeadingLevel::H3));
+    }
+
+    #[test]
+    fn promotes_large_typographic_heading() {
+        let mut blocks = vec![
+            block("Body paragraph text goes here.", 0.0, 10.0, false),
+            block("Development and launch", 28.0, 18.0, true),
+        ];
+        infer_headings(&mut blocks, Some(10.0));
+        assert!(blocks[1].heading.is_some());
     }
 }
