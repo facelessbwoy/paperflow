@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-const ITERATIONS: usize = 50;
+const ITERATIONS: usize = 10;
 
 fn measure(mut run: impl FnMut() -> usize) -> (Duration, usize) {
     let started = Instant::now();
