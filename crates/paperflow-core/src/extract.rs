@@ -10,8 +10,10 @@ pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
     for (index, page_result) in pdf.pages().into_iter().enumerate() {
         let page = page_result.map_err(ConversionError::from_backend)?;
         let page_width = page.width() as f64;
+        // Keep real space characters: removing them forces layout code to
+        // guess every word boundary and causes words to run together.
         let spans: Vec<TextSpan> = page.chars().iter()
-            .filter(|ch| !ch.text.trim().is_empty())
+            .filter(|ch| !ch.text.is_empty())
             .map(|ch| {
                 let font_lower = ch.fontname.to_ascii_lowercase();
                 TextSpan {
