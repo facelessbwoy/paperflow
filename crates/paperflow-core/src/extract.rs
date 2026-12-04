@@ -1,0 +1,36 @@
+use pdfplumber::Pdf;
+use crate::layout::{build_page_blocks, group_spans_into_lines};
+use crate::model::{BoundingBox, Document, DocumentPage, TextSpan, ConversionError};
+
+/// Parse a PDF into PaperFlow's geometry-aware document model.
+pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
+    let pdf = Pdf::open_bytes(pdf_bytes, None).map_err(ConversionError::from_backend)?;
+    let mut pages = Vec::new();
+
+    for (index, page_result) in pdf.pages().into_iter().enumerate() {
+        let page = page_result.map_err(ConversionError::from_backend)?;
+        let page_width = page.width() as f64;
+        let spans: Vec<TextSpan> = page.chars().iter()
+            .filter(|ch| !ch.text.trim().is_empty())
+            .map(|ch| {
+                let font_lower = ch.fontname.to_ascii_lowercase();
+                TextSpan {
+                    text: ch.text.clone(),
+                    bbox: BoundingBox {
+                        x0: ch.bbox.x0, y0: ch.bbox.top,
+                        x1: ch.bbox.x1, y1: ch.bbox.bottom,
+                    },
+                    font_name: ch.fontname.clone(),
+                    font_size: ch.size,
+                    bold: font_lower.contains("bold") || font_lower.contains("black")
+                        || font_lower.contains("semibold"),
+                    italic: font_lower.contains("italic") || font_lower.contains("oblique"),
+                }
+            }).collect();
+
+        let lines = group_spans_into_lines(&spans, page_width);
+        let blocks = build_page_blocks(lines.clone(), page_width);
+        pages.push(DocumentPage { page_number: index + 1, spans, lines, blocks });
+    }
+    Ok(Document { pages })
+}
