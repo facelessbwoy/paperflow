@@ -89,7 +89,7 @@ fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
 fn largest_gap(mut intervals: Vec<(f64, f64)>) -> Option<(f64, f64)> {
     if intervals.len() < 2 { return None; }
     intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut merged = Vec::new();
+    let mut merged: Vec<(f64, f64)> = Vec::new();
     for (start, end) in intervals {
         if let Some(last) = merged.last_mut() {
             let last: &mut (f64, f64) = last;
