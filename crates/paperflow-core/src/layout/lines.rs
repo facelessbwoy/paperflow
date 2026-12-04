@@ -17,7 +17,7 @@ pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec
                 let overlap = row.iter()
                     .map(|item| vertical_overlap_ratio(item.bbox, span.bbox))
                     .fold(0.0_f64, f64::max);
-                (overlap >= 0.50).then_some((index, overlap))
+                let center_delta = (row.iter().map(|item| item.bbox.center_y()).sum::<f64>() / row.len() as f64\n                    - span.bbox.center_y()).abs();\n                let baseline_limit = row.iter().map(|item| item.font_size).fold(span.font_size, f64::max) * 0.55;\n                (overlap >= 0.50 && center_delta <= baseline_limit).then_some((index, overlap))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index);
