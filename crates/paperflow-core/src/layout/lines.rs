@@ -140,7 +140,7 @@ mod tests {
         let spans = vec![
             span_at("H", 0.0, 7.0, 2.0, 12.0, 10.0),
             span_at("2", 7.5, 12.0, 0.0, 7.0, 7.0),
-            span_at("O", 12.5, 20.0, 2.5, 12.5, 10.0),
+            span_at("O", 12.5, 20.0, 1.5, 11.5, 10.0),
         ];
         let lines = group_spans_into_lines(&spans, 600.0);
         assert_eq!(lines.len(), 1);
