@@ -6,5 +6,4 @@ frontend/dist
 .env
 .env.*
 *.pdf
-!tests/fixtures/*.pdf
 .DS_Store
