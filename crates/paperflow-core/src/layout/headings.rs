@@ -90,13 +90,25 @@ pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>, b
         let sentence_like = text.split_whitespace().count() > 16 || text.ends_with('.');
         if sentence_like || score < 2.5 { continue; }
 
-        blocks[index].heading = Some(if scale >= 1.65 && score >= 3.5 {
+        // Map progressively smaller typographic hierarchy to Markdown H1-H6.
+        // Strong structural/bold signals still allow body-sized section labels to
+        // become H6, while ordinary paragraph emphasis remains unclassified.
+        let level = if scale >= 1.85 && score >= 3.5 {
             HeadingLevel::H1
-        } else if scale >= 1.30 || (score >= 4.0 && structural_signal) {
+        } else if scale >= 1.60 && score >= 3.0 {
             HeadingLevel::H2
-        } else {
+        } else if scale >= 1.40 && score >= 2.8 {
             HeadingLevel::H3
-        });
+        } else if scale >= 1.25 && score >= 2.6 {
+            HeadingLevel::H4
+        } else if scale >= 1.10 && score >= 2.5 {
+            HeadingLevel::H5
+        } else if score >= 3.0 && (bold_ratio >= 0.65 || structural_signal) {
+            HeadingLevel::H6
+        } else {
+            continue;
+        };
+        blocks[index].heading = Some(level);
     }
 }
 
