@@ -76,5 +76,5 @@ baseline, not a complete three-way benchmark.
 2. Verify pdfplumber builds for the Android Rust target used by the app.
 3. Expand fixtures to cover real structure (especially columns, tables, lists,
    captions, and Unicode) and assert semantic extraction quality.
-4. Add structured spans and geometry to PaperFlow's document model before
-   promoting this first backend beyond a prototype.
+4. Expand geometry/typography assertions and add multi-column, table, caption,
+   and Unicode fixtures; validate the reading-order heuristic against them.
