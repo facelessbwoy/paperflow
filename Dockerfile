@@ -5,7 +5,7 @@ RUN npm install
 COPY frontend/ ./
 RUN npm run build
 
-FROM rust:1.85-bookworm AS backend
+FROM rust:1.89-bookworm AS backend
 WORKDIR /app
 COPY Cargo.toml ./
 COPY crates/paperflow-core/Cargo.toml crates/paperflow-core/Cargo.toml
