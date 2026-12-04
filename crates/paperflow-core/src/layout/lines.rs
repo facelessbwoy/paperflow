@@ -1,6 +1,8 @@
 use crate::model::{BoundingBox, TextLine, TextSpan};
 
-/// Group glyphs into visual rows, then split each row at a real column gutter.
+/// Group glyphs into visual rows using vertical overlap, then split each row
+/// at a real column gutter. Overlap is measured against the smaller glyph so
+/// superscripts and subscripts can remain attached to their baseline line.
 pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec<TextLine> {
     let mut sorted = spans.to_vec();
     sorted.sort_by(|a, b| {
@@ -10,11 +12,16 @@ pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec
 
     let mut rows: Vec<Vec<TextSpan>> = Vec::new();
     for span in sorted {
-        let tolerance = (span.font_size * 0.45).max(2.0);
-        let row_index = rows.iter().position(|row| {
-            let center = row.iter().map(|item| item.bbox.center_y()).sum::<f64>() / row.len() as f64;
-            (center - span.bbox.center_y()).abs() <= tolerance
-        });
+        let row_index = rows.iter().enumerate()
+            .filter_map(|(index, row)| {
+                let overlap = row.iter()
+                    .map(|item| vertical_overlap_ratio(item.bbox, span.bbox))
+                    .fold(0.0_f64, f64::max);
+                (overlap >= 0.50).then_some((index, overlap))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index);
+
         if let Some(index) = row_index {
             rows[index].push(span);
         } else {
@@ -31,8 +38,8 @@ pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec
             if let Some(previous) = segment.last() {
                 let gap = span.bbox.x0 - previous.bbox.x1;
                 let font_size = previous.font_size.max(span.font_size).max(1.0);
-                // The newsletter has a narrow inter-column gutter. Keep this
-                // lower than the old 1.8em threshold, but above normal kerning.
+                // Keep a narrow inter-column gutter separate without splitting
+                // ordinary word spacing into independent lines.
                 let gutter = (font_size * 0.85).max(page_width * 0.008);
                 if gap > gutter {
                     if let Some(line) = make_line(std::mem::take(&mut segment)) {
@@ -50,6 +57,12 @@ pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec
     lines.sort_by(|a, b| a.bbox.y0.total_cmp(&b.bbox.y0)
         .then_with(|| a.bbox.x0.total_cmp(&b.bbox.x0)));
     lines
+}
+
+fn vertical_overlap_ratio(a: BoundingBox, b: BoundingBox) -> f64 {
+    let overlap = (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
+    let smaller_height = (a.y1 - a.y0).min(b.y1 - b.y0);
+    if smaller_height <= 0.0 { 0.0 } else { overlap / smaller_height }
 }
 
 fn make_line(spans: Vec<TextSpan>) -> Option<TextLine> {
@@ -90,15 +103,19 @@ fn make_line(spans: Vec<TextSpan>) -> Option<TextLine> {
 mod tests {
     use super::*;
 
-    fn span(text: &str, x0: f64, x1: f64) -> TextSpan {
+    fn span_at(text: &str, x0: f64, x1: f64, y0: f64, y1: f64, size: f64) -> TextSpan {
         TextSpan {
             text: text.into(),
-            bbox: BoundingBox { x0, y0: 0.0, x1, y1: 10.0 },
+            bbox: BoundingBox { x0, y0, x1, y1 },
             font_name: "Test-Regular".into(),
-            font_size: 10.0,
+            font_size: size,
             bold: false,
             italic: false,
         }
+    }
+
+    fn span(text: &str, x0: f64, x1: f64) -> TextSpan {
+        span_at(text, x0, x1, 0.0, 10.0, 10.0)
     }
 
     #[test]
@@ -116,5 +133,27 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].text, "left");
         assert_eq!(lines[1].text, "right");
+    }
+
+    #[test]
+    fn joins_spans_with_baseline_shift_when_vertical_overlap_is_sufficient() {
+        let spans = vec![
+            span_at("H", 0.0, 7.0, 2.0, 12.0, 10.0),
+            span_at("2", 7.5, 12.0, 0.0, 7.0, 7.0),
+            span_at("O", 12.5, 20.0, 2.5, 12.5, 10.0),
+        ];
+        let lines = group_spans_into_lines(&spans, 600.0);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "H2O");
+    }
+
+    #[test]
+    fn keeps_separate_rows_when_vertical_overlap_is_below_half() {
+        let spans = vec![
+            span_at("first", 0.0, 20.0, 0.0, 10.0, 10.0),
+            span_at("second", 0.0, 25.0, 6.0, 16.0, 10.0),
+        ];
+        let lines = group_spans_into_lines(&spans, 600.0);
+        assert_eq!(lines.len(), 2);
     }
 }
