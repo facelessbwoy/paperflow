@@ -1,66 +1,68 @@
 # PDF backend evaluation
 
-**Status:** Evaluation in progress — no backend selected.
+**Status:** First backend integrated; comparative benchmark runs in CI.
 
-PaperFlow's highest-value requirement is structured extraction: text spans, positions, font/style hints, images, and enough geometry to infer reading order and tables. A plain text dump is useful as a baseline but is not sufficient as the final architecture.
+## Current implementation
 
-## Shortlist
+PaperFlow's first working backend is **pdfplumber 0.4.1**, isolated behind
+`paperflow_core::convert_pdf`. It extracts text page-by-page and preserves page
+boundaries in the Markdown output. This is an initial searchable-PDF baseline,
+not the finished fidelity layer: heading hierarchy, tables, image placement,
+OCR, and advanced reading-order reconstruction are not yet emitted as Markdown.
 
-| Candidate | Strengths worth testing | Risks / unknowns |
+The Rust pdfplumber crate is explicitly alpha and documents coordinate-aware
+text, words, shapes, images, and table extraction. Its API accepts in-memory
+bytes, which keeps the core independent of filesystem and HTTP concerns.
+See the [crate API](https://docs.rs/pdfplumber/latest/pdfplumber/) and
+[release maturity notes](https://docs.rs/crate/pdfplumber/latest).
+
+The workspace MSRV is now Rust 1.85 because this pdfplumber release uses the
+Rust 2024 edition. Android target compatibility remains unverified and is a
+separate gate before PaperFlow adopts it in the learning app.
+
+## Candidates
+
+| Candidate | Evaluation status | Notes |
 |---|---|---|
-| [pdfplumber (Rust)](https://docs.rs/pdfplumber/latest/pdfplumber/) | Public API exposes characters, words, lines, rectangles, curves, images, bounding boxes, text blocks, table detection, warnings, and a backend trait. Layout-preserving text extraction is documented. | Newer Rust port; maturity, malformed-file behavior, font metadata completeness, performance, and target support need hands-on tests. |
-| [pdfium-render](https://docs.rs/pdfium-render/latest/pdfium_render/) | Bindings to Google's PDFium; supports rendering, text and image extraction, page-object inspection, and a broad PDF feature set. | Does not include the native Pdfium library. Runtime packaging/binding is required; Android and desktop packaging need a real prototype. |
-| [pdf-extract](https://docs.rs/pdf-extract/latest/pdf_extract/) | Straightforward in-memory text extraction; useful as a low-complexity baseline. | Its documented API is centered on extracted text, so it may not expose enough layout detail for PaperFlow's main fidelity goals. |
-| [lopdf](https://docs.rs/lopdf/latest/lopdf/) | Pure Rust PDF object model and document manipulation; can extract text from selected pages. | Lower-level PDF object access means PaperFlow would own more layout reconstruction. Current releases may also have a newer Rust MSRV than this workspace. |
+| [pdfplumber](https://docs.rs/pdfplumber/latest/pdfplumber/) | Integrated; benchmarked in CI | Structured extraction API with text, coordinates, shapes, images, and tables; alpha maturity. |
+| [pdf-extract](https://docs.rs/pdf-extract/0.7.12/pdf_extract/) | Benchmark-only baseline | Text extraction comparison; no structured layout model exposed by the API used here. |
+| [pdfium-render](https://docs.rs/pdfium-render/latest/pdfium_render/) | Deferred | Broad PDF capabilities, but requires a separately supplied native PDFium library at runtime. Add once the Android and desktop packaging strategy can be tested. |
 
-## Initial recommendation
+## Reproducible fixtures
 
-Prototype **pdfplumber first**, with **pdfium-render as the comparison candidate** and **pdf-extract as the text-only baseline**. This is a test order, not a final dependency decision.
+The checked-in fixtures are self-authored, small, machine-generated PDFs:
 
-Why: pdfplumber's documented API is closest to the geometry-first extraction PaperFlow needs. PDFium is a strong reference implementation for broader PDF behavior, but its native library packaging must be validated against the Android target. The simplest text extractor provides a baseline for implementation effort and text quality.
+- `tests/fixtures/layout-basic.pdf`: title-like text and body lines.
+- `tests/fixtures/multipage.pdf`: two pages with separate section labels.
 
-Do not add any of these crates to `paperflow-core` until the evaluation fixture suite produces comparable results.
+They are intentionally minimal and ASCII-only at this stage. They test parser
+plumbing and page-boundary behavior, not the full layout requirements. Extend
+the corpus with lists, columns, tables, captions, Unicode, rotation, and
+image-only pages before making a production backend decision.
 
-## Evaluation corpus
+## Benchmark
 
-Create small, self-authored PDFs (or use openly licensed samples with their license recorded) that cover:
+Run the same in-memory fixtures through pdfplumber and pdf-extract:
 
-1. Plain paragraphs with varied font sizes and styles.
-2. Headings and nested section hierarchy.
-3. Numbered and bulleted lists.
-4. Two-column reading order.
-5. Tables with borders, whitespace alignment, and merged cells.
-6. Embedded images with captions.
-7. Unicode and non-Latin text.
-8. Headers, footers, page numbers, and multi-page documents.
-9. Rotated text and mixed page sizes.
-10. A scanned/image-only page (to verify detection and the expected no-OCR behavior).
+```sh
+cargo bench -p paperflow-core --bench candidates
+```
 
-Keep fixture files small. Do not commit private, sensitive, or unlicensed documents.
+Each fixture is opened and extracted 50 times per candidate. The benchmark
+prints average milliseconds per iteration and extracted character counts.
+Run both candidates on the same machine and toolchain; timings from different
+CI workers are not directly comparable. GitHub Actions runs this benchmark
+after the Rust tests and retains the measurements in the job log.
 
-## Scorecard
+This benchmark currently excludes pdfium-render because its native runtime
+library is not provisioned in CI. It is therefore a two-candidate extraction
+baseline, not a complete three-way benchmark.
 
-For each candidate, record:
+## Next decision gates
 
-- Build and runtime requirements on Linux and Android targets.
-- Text correctness (missing, duplicated, or reordered text).
-- Character/word/span coordinates and coordinate-system consistency.
-- Font family, size, weight, and style availability.
-- Image extraction and image placement metadata.
-- Reading-order behavior on multi-column pages.
-- Table cell detection and merged-cell behavior.
-- Behavior on malformed, encrypted, and image-only PDFs.
-- Peak memory, runtime, dependency count, license, and maintenance activity.
-
-Use the same fixtures and assertions for every candidate. Prefer semantic checks over exact byte-for-byte output where whitespace is not meaningful.
-
-## Decision gate
-
-Choose a backend only when:
-
-- It builds for the intended targets or has an acceptable documented integration plan.
-- It provides enough source evidence for the document model.
-- It passes the common-layout fixtures at an acceptable quality level.
-- Its native dependencies, license, and maintenance costs are understood.
-
-If no single candidate meets the requirements, keep the backend adapter boundary and consider a hybrid strategy only after measuring the additional complexity.
+1. Confirm CI compilation, tests, and benchmark results on the new dependency set.
+2. Verify pdfplumber builds for the Android Rust target used by the app.
+3. Expand fixtures to cover real structure (especially columns, tables, lists,
+   captions, and Unicode) and assert semantic extraction quality.
+4. Add structured spans and geometry to PaperFlow's document model before
+   promoting this first backend beyond a prototype.
