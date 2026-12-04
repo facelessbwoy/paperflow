@@ -128,6 +128,7 @@ See [ROADMAP.md](ROADMAP.md) for milestones and acceptance criteria.
 - [Getting started](docs/getting-started.md)
 - [Planned API](docs/api.md)
 - [Roadmap](ROADMAP.md)
+- [PDF backend evaluation](docs/pdf-backend-evaluation.md)
 
 ## Development principles
 
