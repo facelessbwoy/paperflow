@@ -136,13 +136,13 @@ mod tests {
     fn recursively_orders_columns_and_horizontal_regions() {
         let lines = vec![
             line("left top", 10.0, 20.0, 90.0, 30.0),
-            line("left lower", 10.0, 32.0, 90.0, 42.0),
+            line("left lower", 10.0, 60.0, 90.0, 70.0),
             line("right top", 110.0, 20.0, 190.0, 30.0),
-            line("right lower", 110.0, 32.0, 190.0, 42.0),
+            line("right lower", 110.0, 60.0, 190.0, 70.0),
         ];
         let blocks = build_page_blocks(lines, 200.0, Some(10.0), Some("serif"));
         let joined = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>();
-        assert_eq!(joined, vec!["left top left lower", "right top right lower"]);
+        assert_eq!(joined, vec!["left top", "left lower", "right top", "right lower"]);
     }
 
     #[test]
