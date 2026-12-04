@@ -15,7 +15,7 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 **Exit criteria:** a fresh checkout passes the documented checks.
 
 ## M1 — PDF backend evaluation
-- [ ] Build a small, legally usable evaluation corpus.
+- [ ] Build a small, legally usable evaluation corpus.\n- [x] Document the initial backend shortlist and evaluation scorecard in [pdf-backend-evaluation.md](docs/pdf-backend-evaluation.md).
 - [ ] Compare candidate backends on text extraction and page coordinates.
 - [ ] Check font/style metadata and image extraction.
 - [ ] Check license, maintenance, native dependencies, and target-platform support.
