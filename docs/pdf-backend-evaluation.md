@@ -48,7 +48,7 @@ Run the same in-memory fixtures through pdfplumber and pdf-extract:
 cargo bench -p paperflow-core --bench candidates
 ```
 
-Each fixture is opened and extracted 50 times per candidate. The benchmark
+Each fixture is opened and extracted 10 times per candidate. The benchmark
 prints average milliseconds per iteration and extracted character counts.
 Run both candidates on the same machine and toolchain; timings from different
 CI workers are not directly comparable. GitHub Actions runs this benchmark
