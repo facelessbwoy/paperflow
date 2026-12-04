@@ -22,8 +22,14 @@ pub(crate) fn group_lines_into_blocks(mut lines: Vec<TextLine>) -> Vec<TextBlock
 
         if append {
             let block = blocks.last_mut().expect("block exists");
-            block.text.push(' ');
-            block.text.push_str(&line.text);
+            let next_starts_lowercase = line.text.chars().find(|c| c.is_alphabetic()).is_some_and(char::is_lowercase);
+            if block.text.ends_with('-') && next_starts_lowercase {
+                block.text.pop();
+                block.text.push_str(&line.text);
+            } else {
+                block.text.push(' ');
+                block.text.push_str(&line.text);
+            }
             block.bbox = block.bbox.union(line.bbox);
             block.lines.push(line);
         } else {
