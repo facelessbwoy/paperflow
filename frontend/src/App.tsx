@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 type Health = "checking" | "online" | "offline";
+type OutputMode = "preview" | "source";
 
 export default function App() {
   const [file, setFile] = useState<File | null>(null);
@@ -12,6 +15,8 @@ export default function App() {
   const [requestId, setRequestId] = useState("");
   const [error, setError] = useState("");
   const [elapsed, setElapsed] = useState<number | null>(null);
+  const [outputMode, setOutputMode] = useState<OutputMode>("preview");
+  const [qualityWarning, setQualityWarning] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,6 +37,7 @@ export default function App() {
     setPageCount(null);
     setRequestId("");
     setElapsed(null);
+    setQualityWarning("");
     if (candidate.type !== "application/pdf" && !candidate.name.toLowerCase().endsWith(".pdf")) {
       setFile(null);
       setError("Choose a PDF file to continue.");
@@ -52,6 +58,7 @@ export default function App() {
     setMarkdown("");
     setPageCount(null);
     setRequestId("");
+    setQualityWarning("");
     const started = performance.now();
     try {
       const response = await fetch("/api/convert", {
@@ -66,9 +73,14 @@ export default function App() {
         throw new Error(message || `Conversion failed (HTTP ${response.status}).`);
       }
       const result = await response.text();
+      const pages = Number(response.headers.get("x-paperflow-page-count") ?? 0);
       setMarkdown(result);
-      setPageCount(Number(response.headers.get("x-paperflow-page-count") ?? 0));
+      setPageCount(pages);
+      setQualityWarning(response.headers.get("x-paperflow-warning") ?? (pages > 0 && result.trim().length < pages * 10
+        ? "Very little text was extracted for this page count. This may be a scanned PDF or an extraction-quality issue."
+        : ""));
       setElapsed(Math.round(performance.now() - started));
+      setOutputMode("preview");
     } catch (cause) {
       setElapsed(Math.round(performance.now() - started));
       setError(cause instanceof Error ? cause.message : "An unexpected error occurred.");
@@ -120,16 +132,26 @@ export default function App() {
             <div className="upload-icon">↑</div>
             {file ? <><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · Ready to convert</span></> : <><strong>Drop your PDF here</strong><span>or click to browse your files</span></>}
           </div>
-          <div className="upload-foot"><span>Searchable PDFs work best right now.</span><button className="text-button" onClick={() => { setFile(null); setMarkdown(""); setError(""); }}>Clear selection</button></div>
+          <div className="upload-foot"><span>Searchable PDFs work best right now.</span><button className="text-button" onClick={() => { setFile(null); setMarkdown(""); setError(""); setQualityWarning(""); }}>Clear selection</button></div>
           <button className="convert-button" disabled={!file || busy || health !== "online"} onClick={convert}>{busy ? <><span className="spinner" /> Converting document…</> : "Convert to Markdown"} <span>↗</span></button>
           {error && <div className="error-box" role="alert">{error}{requestId && <small>Reference: {requestId}</small>}</div>}
         </section>
 
         {(markdown || busy || elapsed !== null) && <section className="results">
-          <div className="section-heading"><div><p className="eyebrow">02 / ENGINE OUTPUT</p><h2>Conversion result</h2></div>{markdown && <div className="result-actions"><button onClick={copyMarkdown}>Copy</button><button onClick={downloadMarkdown}>Download .md</button></div>}</div>
+          <div className="section-heading"><div><p className="eyebrow">02 / ENGINE OUTPUT</p><h2>Conversion result</h2></div>{markdown && <div className="result-actions"><button onClick={copyMarkdown}>Copy Markdown</button><button onClick={downloadMarkdown}>Download .md</button></div>}</div>
           {busy ? <div className="loading-state"><span className="spinner dark" /> Analysing text, layout and typography…</div> : markdown ? <>
             <div className="metrics"><div><strong>{pageCount}</strong><span>Pages</span></div><div><strong>{(markdown.length / 1000).toFixed(1)}k</strong><span>Characters</span></div><div><strong>{elapsed} ms</strong><span>Elapsed</span></div></div>
-            <pre className="markdown-output">{markdown}</pre>
+            {qualityWarning && <div className="quality-warning" role="status"><strong>Extraction quality warning</strong><span>{qualityWarning}</span></div>}
+            <div className="output-toolbar">
+              <div className="mode-switch" role="tablist" aria-label="Output view">
+                <button role="tab" aria-selected={outputMode === "preview"} className={outputMode === "preview" ? "active" : ""} onClick={() => setOutputMode("preview")}>Preview</button>
+                <button role="tab" aria-selected={outputMode === "source"} className={outputMode === "source" ? "active" : ""} onClick={() => setOutputMode("source")}>Markdown source</button>
+              </div>
+              <span>{outputMode === "preview" ? "Rendered document" : "Raw Markdown"}</span>
+            </div>
+            {outputMode === "preview"
+              ? <article className="markdown-preview"><ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown></article>
+              : <pre className="markdown-output">{markdown}</pre>}
             {requestId && <p className="trace-id">Trace ID <code>{requestId}</code> · Share this ID when reporting a conversion issue.</p>}
           </> : null}
         </section>}
