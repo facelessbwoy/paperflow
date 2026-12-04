@@ -1,0 +1,29 @@
+%PDF-1.4
+% PaperFlow self-authored test fixture
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 237 >>
+stream
+BT /F1 22 Tf 72 720 Td (PaperFlow Fixture) Tj 0 -36 Td /F1 14 Tf (Structured PDF extraction baseline.) Tj 0 -24 Td /F1 11 Tf (This paragraph checks ordinary body text and line grouping.) Tj 0 -30 Td (Second line for reading order.) Tj ET
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000048 00000 n 
+0000000097 00000 n 
+0000000154 00000 n 
+0000000329 00000 n 
+trailer
+<< /Size 5 /Root 1 0 R >>
+startxref
+617
+%%EOF
