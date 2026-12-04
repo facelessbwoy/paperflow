@@ -69,21 +69,27 @@ fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
     let x_gap = largest_gap(lines.iter().map(|l| (l.bbox.x0, l.bbox.x1)).collect());
     let y_gap = largest_gap(lines.iter().map(|l| (l.bbox.y0, l.bbox.y1)).collect());
 
-    let mut candidates = Vec::new();
+    // Prefer a stable column gutter before paragraph-sized horizontal gaps.
+    // Full-width lines (titles, captions, footers) bridge the gutter and force
+    // a horizontal cut first, naturally isolating those page bands.
     if let Some((gap, position)) = x_gap {
         let threshold = (width * 0.012).max((page_width * 0.006).max(3.0));
         if gap >= threshold {
-            candidates.push(Cut { axis: Axis::X, position, score: gap / width });
-        }
-    }
-    if let Some((gap, position)) = y_gap {
-        let threshold = (height * 0.018).max(7.0);
-        if gap >= threshold {
-            candidates.push(Cut { axis: Axis::Y, position, score: gap / height });
+            let left_count = lines.iter().filter(|line| line.bbox.x1 <= position).count();
+            let right_count = lines.iter().filter(|line| line.bbox.x0 >= position).count();
+            if left_count >= 2 && right_count >= 2 {
+                return Some(Cut { axis: Axis::X, position, score: gap / width });
+            }
         }
     }
 
-    candidates.into_iter().max_by(|a, b| a.score.total_cmp(&b.score))
+    if let Some((gap, position)) = y_gap {
+        let threshold = (height * 0.018).max(7.0);
+        if gap >= threshold {
+            return Some(Cut { axis: Axis::Y, position, score: gap / height });
+        }
+    }
+    None
 }
 
 /// Return the largest empty interval between merged projections.
