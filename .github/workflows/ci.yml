@@ -25,6 +25,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --workspace
+      - name: Benchmark PDF extraction candidates
+        run: cargo bench -p paperflow-core --bench candidates
 
   frontend:
     name: Frontend build
