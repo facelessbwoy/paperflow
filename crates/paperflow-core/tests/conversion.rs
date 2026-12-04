@@ -26,7 +26,6 @@ fn rejects_non_pdf_input() {
     assert!(convert_pdf(b"not a PDF").is_err());
 }
 
-
 #[test]
 fn exposes_positioned_spans_and_infers_typographic_headings() {
     let bytes = include_bytes!("../../../tests/fixtures/layout-basic.pdf");
