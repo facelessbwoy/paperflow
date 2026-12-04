@@ -26,9 +26,7 @@ fn main() {
         ),
     ];
 
-    println!(
-        "PaperFlow PDF backend microbenchmark ({ITERATIONS} iterations per fixture)"
-    );
+    println!("PaperFlow PDF backend microbenchmark ({ITERATIONS} iterations per fixture)");
     println!("Times include opening and extracting the PDF; compare on the same machine.");
 
     for (name, bytes) in fixtures {
