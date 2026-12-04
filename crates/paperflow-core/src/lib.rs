@@ -45,8 +45,10 @@ impl std::error::Error for ConversionError {}
 pub fn convert_pdf(pdf_bytes: &[u8]) -> Result<Conversion, ConversionError> {
     let pdf = Pdf::open_bytes(pdf_bytes, None).map_err(ConversionError::from_backend)?;
     let mut page_texts = Vec::new();
+    let mut page_count = 0;
 
     for page_result in pdf.pages() {
+        page_count += 1;
         let page = page_result.map_err(ConversionError::from_backend)?;
         let text = page.extract_text(&TextOptions::default());
         let normalized = normalize_page_text(&text);
@@ -55,7 +57,6 @@ pub fn convert_pdf(pdf_bytes: &[u8]) -> Result<Conversion, ConversionError> {
         }
     }
 
-    let page_count = pdf.pages().len();
     let markdown = page_texts.join("\n\n---\n\n");
 
     Ok(Conversion { markdown, page_count })
