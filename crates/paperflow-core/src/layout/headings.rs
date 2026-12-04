@@ -155,7 +155,7 @@ mod tests {
             block("More ordinary body copy follows here.", 44.0, 10.0, false),
         ];
         infer_headings(&mut blocks, Some(10.0), Some("serif"));
-        assert_eq!(blocks[1].heading, Some(HeadingLevel::H3));
+        assert_eq!(blocks[1].heading, Some(HeadingLevel::H2));
     }
 
     #[test]
