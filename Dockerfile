@@ -12,7 +12,7 @@ COPY crates/paperflow-core/Cargo.toml crates/paperflow-core/Cargo.toml
 COPY server/Cargo.toml server/Cargo.toml
 COPY crates crates
 COPY server server
-RUN cargo build --release -p paperflow-server
+RUN cargo test -p paperflow-core && cargo build --release -p paperflow-server
 
 FROM debian:bookworm-slim
 WORKDIR /app
