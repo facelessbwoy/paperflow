@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use crate::model::{HeadingLevel, TextBlock, TextSpan};
 
-/// Infer headings using a character-weighted document body-size baseline and
+/// Calculate a character-weighted mode of font size across the full document.\npub(crate) fn document_body_size(spans: &[TextSpan]) -> Option<f64> {\n    let mut buckets: HashMap<i64, usize> = HashMap::new();\n    for span in spans.iter().filter(|span| span.font_size > 0.0) {\n        let bucket = (span.font_size * 2.0).round() as i64;\n        *buckets.entry(bucket).or_default() += span.text.chars().count().max(1);\n    }\n    buckets.into_iter().max_by_key(|(_, weight)| *weight)\n        .map(|(bucket, _)| bucket as f64 / 2.0)\n}\n\n/// Infer headings using a character-weighted document body-size baseline and
 /// multiple independent typographic/structural signals.
 pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>) {
     let Some(body_size) = body_size.filter(|size| *size > 0.0) else { return; };
@@ -50,7 +50,7 @@ pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>) {
         let whitespace_signal = normal_gap > 0.0 && previous_gap > normal_gap * 1.45;
         let structural_signal = looks_structural(text)
             && text.split_whitespace().count() <= 14
-            && !text.ends_with(['.', ',', ';']);
+            && !text.chars().last().is_some_and(|c| matches!(c, '.' | ',' | ';'));
 
         let scale = average_size / body_size;
         let mut score = 0.0;
@@ -103,7 +103,7 @@ fn looks_structural(text: &str) -> bool {
     let chapter = lower.starts_with("chapter ") || lower.starts_with("section ");
     let roman = ["i.", "ii.", "iii.", "iv.", "v.", "vi.", "vii.", "viii.", "ix.", "x."]
         .iter().any(|prefix| lower.starts_with(prefix));
-    numbered || chapter || roman || (words <= 8 && !trimmed.ends_with(['.', ',', ';', ':']))
+    numbered || chapter || roman || (words <= 8 && !trimmed.chars().last().is_some_and(|c| matches!(c, '.' | ',' | ';' | ':')))
 }
 
 #[cfg(test)]
