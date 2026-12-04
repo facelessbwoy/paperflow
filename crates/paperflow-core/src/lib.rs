@@ -88,9 +88,7 @@ fn render_block_markdown(block: &TextBlock) -> String {
                 saw_bold = true;
                 label.push_str(&span.text);
                 consumed += span.text.chars().count();
-            } else if saw_bold {
-                break;
-            } else if !span.text.chars().all(char::is_whitespace) {
+            } else if saw_bold || !span.text.chars().all(char::is_whitespace) {
                 break;
             }
         }
