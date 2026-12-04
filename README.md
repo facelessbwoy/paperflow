@@ -6,7 +6,7 @@ PaperFlow aims to convert PDFs into useful Markdown while preserving document me
 
 The conversion engine is a reusable Rust library. A small HTTP API and browser playground provide convenient interfaces, while the core remains independent so it can later be embedded in other applications, including an Android learning app.
 
-> **Status:** Initial scaffold. The workspace, API health route, and frontend shell exist. PDF extraction and Markdown conversion are not implemented yet.
+> **Status:** First searchable-PDF conversion works in `paperflow-core`; the HTTP API exposes `POST /api/convert`. Structured layout recovery is still in progress.
 
 ## Goals
 
@@ -83,7 +83,7 @@ paperflow/
 | Serialization | Serde when needed | Explicit data contracts |
 | Output | Markdown | Portable and inspectable |
 
-**PDF backend is intentionally undecided.** The first technical milestone compares candidates against the same PDF samples. Criteria: text accuracy, coordinates, font/style metadata, image extraction, licensing, native build requirements, maintenance, and Android portability. Do not select a parser based on popularity alone.
+**Current PDF backend:** pdfplumber is integrated as the first structured extraction prototype, with pdf-extract retained as a text-only benchmark baseline. See the [backend evaluation](docs/pdf-backend-evaluation.md) for measured results and remaining Android validation.
 
 ## Getting started
 
@@ -100,7 +100,7 @@ cargo test --workspace
 cargo run -p paperflow-server
 ```
 
-The health route is at `http://127.0.0.1:3000/health`.
+The health route is at `http://127.0.0.1:3000/health`. Convert a searchable PDF with `curl --data-binary @document.pdf -H "Content-Type: application/pdf" http://127.0.0.1:3000/api/convert`.
 
 ### Frontend
 
@@ -110,13 +110,13 @@ npm install
 npm run dev
 ```
 
-The frontend is currently a placeholder. PDF upload and conversion are not implemented.
+The frontend is currently a placeholder; conversion is available through the HTTP endpoint and Rust core API.
 
 ## Current limitations
 
-- No PDF parsing backend has been selected.
-- No PDF-to-Markdown conversion is implemented.
-- The API currently exposes only a health endpoint.
+- The first backend is a prototype and Android target compatibility is not yet verified.
+- Heading hierarchy, tables, image placement, OCR, and richer layout reconstruction are not implemented yet.
+- The HTTP API currently accepts raw PDF bytes and returns Markdown.
 - The browser app is a development shell, not a working converter.
 - OCR/scanned-PDF support is not part of the first implementation slice.
 
@@ -126,7 +126,7 @@ See [ROADMAP.md](ROADMAP.md) for milestones and acceptance criteria.
 
 - [Architecture](docs/architecture.md)
 - [Getting started](docs/getting-started.md)
-- [Planned API](docs/api.md)
+- [HTTP API](docs/api.md)
 - [Roadmap](ROADMAP.md)
 - [PDF backend evaluation](docs/pdf-backend-evaluation.md)
 
