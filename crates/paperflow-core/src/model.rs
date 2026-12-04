@@ -49,6 +49,9 @@ pub enum HeadingLevel {
     H1,
     H2,
     H3,
+    H4,
+    H5,
+    H6,
 }
 
 impl HeadingLevel {
@@ -57,6 +60,9 @@ impl HeadingLevel {
             Self::H1 => "#",
             Self::H2 => "##",
             Self::H3 => "###",
+            Self::H4 => "####",
+            Self::H5 => "#####",
+            Self::H6 => "######",
         }
     }
 }
