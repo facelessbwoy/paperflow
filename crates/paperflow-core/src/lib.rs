@@ -425,8 +425,8 @@ fn flush_column_region(
     page_width: f64,
 ) {
     region.sort_by(|a, b| {
-        let a_column = usize::from(a.bbox.x0 >= min_x + page_width / 2.0);
-        let b_column = usize::from(b.bbox.x0 >= min_x + page_width / 2.0);
+        let a_column = if a.bbox.x0 >= min_x + page_width / 2.0 { 1 } else { 0 };
+        let b_column = if b.bbox.x0 >= min_x + page_width / 2.0 { 1 } else { 0 };
         a_column
             .cmp(&b_column)
             .then_with(|| a.bbox.y0.total_cmp(&b.bbox.y0))
