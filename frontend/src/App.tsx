@@ -1,14 +1,145 @@
+import { useEffect, useRef, useState } from "react";
+
+type Health = "checking" | "online" | "offline";
+
 export default function App() {
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [health, setHealth] = useState<Health>("checking");
+  const [markdown, setMarkdown] = useState("");
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [requestId, setRequestId] = useState("");
+  const [error, setError] = useState("");
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/health")
+      .then((response) => {
+        if (!response.ok) throw new Error("Health check failed");
+        if (active) setHealth("online");
+      })
+      .catch(() => active && setHealth("offline"));
+    return () => { active = false; };
+  }, []);
+
+  function chooseFile(candidate?: File) {
+    if (!candidate) return;
+    setError("");
+    setMarkdown("");
+    setPageCount(null);
+    setRequestId("");
+    setElapsed(null);
+    if (candidate.type !== "application/pdf" && !candidate.name.toLowerCase().endsWith(".pdf")) {
+      setFile(null);
+      setError("Choose a PDF file to continue.");
+      return;
+    }
+    if (candidate.size > 25 * 1024 * 1024) {
+      setFile(null);
+      setError("This file is larger than the 25 MB upload limit.");
+      return;
+    }
+    setFile(candidate);
+  }
+
+  async function convert() {
+    if (!file || busy) return;
+    setBusy(true);
+    setError("");
+    setMarkdown("");
+    setPageCount(null);
+    setRequestId("");
+    const started = performance.now();
+    try {
+      const response = await fetch("/api/convert", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: file,
+      });
+      const id = response.headers.get("x-request-id") ?? response.headers.get("rndr-id") ?? "";
+      if (id) setRequestId(id);
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || `Conversion failed (HTTP ${response.status}).`);
+      }
+      const result = await response.text();
+      setMarkdown(result);
+      setPageCount(Number(response.headers.get("x-paperflow-page-count") ?? 0));
+      setElapsed(Math.round(performance.now() - started));
+    } catch (cause) {
+      setElapsed(Math.round(performance.now() - started));
+      setError(cause instanceof Error ? cause.message : "An unexpected error occurred.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyMarkdown() {
+    await navigator.clipboard.writeText(markdown);
+  }
+
+  function downloadMarkdown() {
+    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${file?.name.replace(/\.pdf$/i, "") || "paperflow-output"}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <main className="shell">
-      <p className="eyebrow">PDF TO MARKDOWN</p>
-      <h1>PaperFlow</h1>
-      <p className="intro">A structure-aware PDF conversion engine. The playground will connect to the conversion API in a later milestone.</p>
-      <section className="panel">
-        <h2>Development preview</h2>
-        <p>The project scaffold is ready. PDF upload and conversion are not implemented yet.</p>
-        <code>cargo run -p paperflow-server</code>
-      </section>
-    </main>
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="/" aria-label="PaperFlow home"><span className="brand-mark">P</span> paperflow</a>
+        <div className={`health-pill ${health}`}><span />{health === "checking" ? "Checking engine" : health === "online" ? "Engine online" : "Engine unavailable"}</div>
+      </header>
+
+      <main className="main">
+        <section className="hero">
+          <p className="eyebrow">DOCUMENT STRUCTURE LAB · EARLY ACCESS</p>
+          <h1>PDF in.<br /><span>Structure out.</span></h1>
+          <p className="intro">Put PaperFlow through its paces. Upload a searchable PDF and inspect the Markdown produced by the current extraction engine.</p>
+        </section>
+
+        <section className="workspace">
+          <div className="section-heading"><div><p className="eyebrow">01 / SOURCE DOCUMENT</p><h2>Choose a PDF</h2></div><span className="limit">MAX 25 MB</span></div>
+          <div
+            className={`dropzone ${dragging ? "dragging" : ""} ${file ? "has-file" : ""}`}
+            onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files[0]); }}
+            onClick={() => inputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") inputRef.current?.click(); }}
+          >
+            <input ref={inputRef} type="file" accept="application/pdf,.pdf" hidden onChange={(event) => chooseFile(event.target.files?.[0])} />
+            <div className="upload-icon">↑</div>
+            {file ? <><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · Ready to convert</span></> : <><strong>Drop your PDF here</strong><span>or click to browse your files</span></>}
+          </div>
+          <div className="upload-foot"><span>Searchable PDFs work best right now.</span><button className="text-button" onClick={() => { setFile(null); setMarkdown(""); setError(""); }}>Clear selection</button></div>
+          <button className="convert-button" disabled={!file || busy || health !== "online"} onClick={convert}>{busy ? <><span className="spinner" /> Converting document…</> : "Convert to Markdown"} <span>↗</span></button>
+          {error && <div className="error-box" role="alert">{error}{requestId && <small>Reference: {requestId}</small>}</div>}
+        </section>
+
+        {(markdown || busy || elapsed !== null) && <section className="results">
+          <div className="section-heading"><div><p className="eyebrow">02 / ENGINE OUTPUT</p><h2>Conversion result</h2></div>{markdown && <div className="result-actions"><button onClick={copyMarkdown}>Copy</button><button onClick={downloadMarkdown}>Download .md</button></div>}</div>
+          {busy ? <div className="loading-state"><span className="spinner dark" /> Analysing text, layout and typography…</div> : markdown ? <>
+            <div className="metrics"><div><strong>{pageCount}</strong><span>Pages</span></div><div><strong>{(markdown.length / 1000).toFixed(1)}k</strong><span>Characters</span></div><div><strong>{elapsed} ms</strong><span>Elapsed</span></div></div>
+            <pre className="markdown-output">{markdown}</pre>
+            {requestId && <p className="trace-id">Trace ID <code>{requestId}</code> · Share this ID when reporting a conversion issue.</p>}
+          </> : null}
+        </section>}
+
+        <section className="notes">
+          <div><span className="note-index">A</span><div><strong>Experimental engine</strong><p>Heading detection and reading order are early heuristics. Unexpected output is useful feedback.</p></div></div>
+          <div><span className="note-index">B</span><div><strong>Privacy-conscious diagnostics</strong><p>PaperFlow records request IDs, timing, file size and conversion outcomes—not uploaded PDF contents or extracted text. Please use non-sensitive test documents.</p></div></div>
+        </section>
+      </main>
+      <footer><span>PaperFlow · Built for structure, not just text.</span><span>Early testing build</span></footer>
+    </div>
   );
 }
