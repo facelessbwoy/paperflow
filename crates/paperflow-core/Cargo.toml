@@ -5,3 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+pdfplumber = "0.4.1"
+
+[dev-dependencies]
+pdf-extract = "0.7.12"
+
+[[bench]]
+name = "candidates"
+harness = false
