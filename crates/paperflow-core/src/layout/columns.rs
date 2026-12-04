@@ -2,91 +2,154 @@ use crate::model::{TextBlock, TextLine};
 use super::blocks::group_lines_into_blocks;
 use super::headings::infer_headings;
 
-/// Build blocks independently inside each column so lines from opposite
-/// columns can never interrupt one another's paragraph grouping.
-pub(crate) fn build_page_blocks(lines: Vec<TextLine>, page_width: f64) -> Vec<TextBlock> {
-    if lines.len() < 3 || page_width <= 0.0 {
-        let mut blocks = group_lines_into_blocks(lines);
-        infer_headings(&mut blocks);
-        return blocks;
-    }
+#[derive(Clone, Copy)]
+enum Axis { X, Y }
 
-    let wide_threshold = page_width * 0.68;
-    let mut wide_lines = Vec::new();
-    let mut body_lines = Vec::new();
-    for line in lines {
-        if line.bbox.width() >= wide_threshold {
-            wide_lines.push(line);
-        } else {
-            body_lines.push(line);
-        }
-    }
+struct Cut {
+    axis: Axis,
+    position: f64,
+    score: f64,
+}
 
-    let mut columns: Vec<Vec<TextLine>> = Vec::new();
-    if let Some(split) = find_column_split(&body_lines, page_width) {
-        let (left, right): (Vec<_>, Vec<_>) = body_lines.into_iter()
-            .partition(|line| line.bbox.x0 < split);
-        if left.len() >= 2 && right.len() >= 2 {
-            columns.push(left);
-            columns.push(right);
-        } else {
-            columns.push(left.into_iter().chain(right).collect());
-        }
-    } else {
-        columns.push(body_lines);
-    }
-
+/// Segment a page recursively at whitespace gutters (XY-Cut). Each leaf is
+/// converted independently so columns, sidebars and full-width bands cannot
+/// be merged into the same paragraph.
+pub(crate) fn build_page_blocks(
+    lines: Vec<TextLine>,
+    page_width: f64,
+    body_size: Option<f64>,
+) -> Vec<TextBlock> {
+    let mut regions = Vec::new();
+    xy_cut(lines, 0, &mut regions, page_width);
     let mut blocks = Vec::new();
-    for column in columns {
-        blocks.extend(group_lines_into_blocks(column));
+    for region in regions {
+        blocks.extend(group_lines_into_blocks(region));
     }
-    blocks.extend(group_lines_into_blocks(wide_lines));
-    infer_headings(&mut blocks);
-    order_reading_blocks(&mut blocks, page_width);
+    infer_headings(&mut blocks, body_size);
     blocks
 }
 
-/// Find the largest stable gap between line starts. Ordinary indentation and
-/// short lines create smaller gaps; a column gutter is a substantial fraction
-/// of the page width.
-fn find_column_split(lines: &[TextLine], page_width: f64) -> Option<f64> {
-    if lines.len() < 4 { return None; }
-    let mut starts: Vec<f64> = lines.iter().map(|line| line.bbox.x0).collect();
-    starts.sort_by(f64::total_cmp);
-    let candidate = starts.windows(2)
-        .map(|pair| (pair[1] - pair[0], (pair[0] + pair[1]) / 2.0))
-        .max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (candidate.0 >= page_width * 0.12).then_some(candidate.1)
+fn xy_cut(lines: Vec<TextLine>, depth: usize, output: &mut Vec<Vec<TextLine>>, page_width: f64) {
+    if lines.len() <= 1 || depth >= 16 {
+        if !lines.is_empty() { output.push(lines); }
+        return;
+    }
+
+    let Some(cut) = best_cut(&lines, page_width) else {
+        output.push(lines);
+        return;
+    };
+
+    let (first, second): (Vec<_>, Vec<_>) = lines.into_iter().partition(|line| match cut.axis {
+        Axis::X => line.bbox.x1 <= cut.position,
+        Axis::Y => line.bbox.y1 <= cut.position,
+    });
+
+    if first.is_empty() || second.is_empty() {
+        output.push(first.into_iter().chain(second).collect());
+        return;
+    }
+
+    // XY-Cut traversal order is the reading order: left before right for a
+    // vertical cut, and top before bottom for a horizontal cut.
+    let _ = cut.score;
+    xy_cut(first, depth + 1, output, page_width);
+    xy_cut(second, depth + 1, output, page_width);
 }
 
-/// Full-width blocks divide a page into vertical regions. Within each region,
-/// read the left column top-to-bottom, then the right column top-to-bottom.
-fn order_reading_blocks(blocks: &mut [TextBlock], page_width: f64) {
-    if blocks.len() < 3 { return; }
-    let min_x = blocks.iter().map(|block| block.bbox.x0).fold(f64::INFINITY, f64::min);
-    let wide_threshold = page_width * 0.68;
-    let mut vertically_sorted = blocks.to_vec();
-    vertically_sorted.sort_by(|a, b| a.bbox.y0.total_cmp(&b.bbox.y0));
+fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
+    let min_x = lines.iter().map(|l| l.bbox.x0).fold(f64::INFINITY, f64::min);
+    let max_x = lines.iter().map(|l| l.bbox.x1).fold(f64::NEG_INFINITY, f64::max);
+    let min_y = lines.iter().map(|l| l.bbox.y0).fold(f64::INFINITY, f64::min);
+    let max_y = lines.iter().map(|l| l.bbox.y1).fold(f64::NEG_INFINITY, f64::max);
+    let width = (max_x - min_x).max(1.0);
+    let height = (max_y - min_y).max(1.0);
 
-    let mut ordered = Vec::with_capacity(blocks.len());
-    let mut region = Vec::new();
-    for block in vertically_sorted {
-        if block.bbox.width() >= wide_threshold {
-            flush_region(&mut region, &mut ordered, min_x, page_width);
-            ordered.push(block);
-        } else {
-            region.push(block);
+    let x_gap = largest_gap(lines.iter().map(|l| (l.bbox.x0, l.bbox.x1)).collect());
+    let y_gap = largest_gap(lines.iter().map(|l| (l.bbox.y0, l.bbox.y1)).collect());
+
+    let mut candidates = Vec::new();
+    if let Some((gap, position)) = x_gap {
+        let threshold = (width * 0.012).max((page_width * 0.006).max(3.0));
+        if gap >= threshold {
+            candidates.push(Cut { axis: Axis::X, position, score: gap / width });
         }
     }
-    flush_region(&mut region, &mut ordered, min_x, page_width);
-    for (target, item) in blocks.iter_mut().zip(ordered) { *target = item; }
+    if let Some((gap, position)) = y_gap {
+        let threshold = (height * 0.008).max(3.0);
+        if gap >= threshold {
+            candidates.push(Cut { axis: Axis::Y, position, score: gap / height });
+        }
+    }
+
+    candidates.into_iter().max_by(|a, b| a.score.total_cmp(&b.score))
 }
 
-fn flush_region(region: &mut Vec<TextBlock>, ordered: &mut Vec<TextBlock>, min_x: f64, page_width: f64) {
-    region.sort_by(|a, b| {
-        let a_column = usize::from(a.bbox.x0 >= min_x + page_width / 2.0);
-        let b_column = usize::from(b.bbox.x0 >= min_x + page_width / 2.0);
-        a_column.cmp(&b_column).then_with(|| a.bbox.y0.total_cmp(&b.bbox.y0))
-    });
-    ordered.append(region);
+/// Return the largest empty interval between merged projections.
+fn largest_gap(mut intervals: Vec<(f64, f64)>) -> Option<(f64, f64)> {
+    if intervals.len() < 2 { return None; }
+    intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged = Vec::new();
+    for (start, end) in intervals {
+        if let Some(last) = merged.last_mut() {
+            let last: &mut (f64, f64) = last;
+            if start <= last.1 {
+                last.1 = last.1.max(end);
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
+    merged.windows(2)
+        .map(|pair| (pair[1].0 - pair[0].1, (pair[1].0 + pair[0].1) / 2.0))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{BoundingBox, TextSpan};
+
+    fn line(text: &str, x0: f64, y0: f64, x1: f64, y1: f64) -> TextLine {
+        TextLine {
+            text: text.into(),
+            bbox: BoundingBox { x0, y0, x1, y1 },
+            spans: vec![TextSpan {
+                text: text.into(),
+                bbox: BoundingBox { x0, y0, x1, y1 },
+                font_name: "Test-Regular".into(),
+                font_size: 10.0,
+                bold: false,
+                italic: false,
+            }],
+        }
+    }
+
+    #[test]
+    fn recursively_orders_columns_and_horizontal_regions() {
+        let lines = vec![
+            line("left top", 10.0, 20.0, 90.0, 30.0),
+            line("left lower", 10.0, 60.0, 90.0, 70.0),
+            line("right top", 110.0, 20.0, 190.0, 30.0),
+            line("right lower", 110.0, 60.0, 190.0, 70.0),
+        ];
+        let blocks = build_page_blocks(lines, 200.0, Some(10.0));
+        let joined = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>();
+        assert_eq!(joined, vec!["left top", "left lower", "right top", "right lower"]);
+    }
+
+    #[test]
+    fn full_width_band_is_read_before_two_columns() {
+        let lines = vec![
+            line("full width title", 10.0, 0.0, 190.0, 10.0),
+            line("left", 10.0, 30.0, 80.0, 40.0),
+            line("left next", 10.0, 50.0, 80.0, 60.0),
+            line("right", 110.0, 30.0, 180.0, 40.0),
+            line("right next", 110.0, 50.0, 180.0, 60.0),
+        ];
+        let blocks = build_page_blocks(lines, 200.0, Some(10.0));
+        assert_eq!(blocks[0].text, "full width title");
+        assert!(blocks.iter().position(|b| b.text.contains("left next"))
+            < blocks.iter().position(|b| b.text.contains("right")));
+    }
 }
