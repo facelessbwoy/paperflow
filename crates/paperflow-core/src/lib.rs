@@ -123,7 +123,7 @@ pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
     let pdf = Pdf::open_bytes(pdf_bytes, None).map_err(ConversionError::from_backend)?;
     let mut pages = Vec::new();
 
-    for (index, page_result) in pdf.pages().enumerate() {
+    for (index, page_result) in pdf.pages().into_iter().enumerate() {
         let page = page_result.map_err(ConversionError::from_backend)?;
         let spans: Vec<TextSpan> = page
             .chars()
