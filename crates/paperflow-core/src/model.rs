@@ -1,0 +1,108 @@
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BoundingBox {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+impl BoundingBox {
+    pub(crate) fn union(self, other: Self) -> Self {
+        Self {
+            x0: self.x0.min(other.x0),
+            y0: self.y0.min(other.y0),
+            x1: self.x1.max(other.x1),
+            y1: self.y1.max(other.y1),
+        }
+    }
+
+    pub(crate) fn center_y(self) -> f64 {
+        (self.y0 + self.y1) / 2.0
+    }
+
+    pub(crate) fn width(self) -> f64 {
+        (self.x1 - self.x0).max(0.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextSpan {
+    pub text: String,
+    pub bbox: BoundingBox,
+    pub font_name: String,
+    pub font_size: f64,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextLine {
+    pub text: String,
+    pub bbox: BoundingBox,
+    pub spans: Vec<TextSpan>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadingLevel {
+    H1,
+    H2,
+    H3,
+}
+
+impl HeadingLevel {
+    pub(crate) fn markdown(self) -> &'static str {
+        match self {
+            Self::H1 => "#",
+            Self::H2 => "##",
+            Self::H3 => "###",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextBlock {
+    pub text: String,
+    pub bbox: BoundingBox,
+    pub lines: Vec<TextLine>,
+    pub heading: Option<HeadingLevel>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentPage {
+    pub page_number: usize,
+    pub spans: Vec<TextSpan>,
+    pub lines: Vec<TextLine>,
+    pub blocks: Vec<TextBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
+    pub pages: Vec<DocumentPage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conversion {
+    pub markdown: String,
+    pub page_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversionError {
+    message: String,
+}
+
+impl ConversionError {
+    pub(crate) fn from_backend(error: impl fmt::Display) -> Self {
+        Self { message: error.to_string() }
+    }
+}
+
+impl fmt::Display for ConversionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "PDF conversion failed: {}", self.message)
+    }
+}
+
+impl std::error::Error for ConversionError {}
