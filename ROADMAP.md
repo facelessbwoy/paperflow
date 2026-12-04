@@ -2,27 +2,29 @@
 
 The roadmap prioritizes a dependable conversion core. Advanced features and UI polish follow real extraction results.
 
-**Current state:** initial scaffold; no PDF parser or conversion pipeline is implemented.
+**Current state:** first searchable-PDF conversion is implemented in `paperflow-core`, with a thin HTTP endpoint and a two-engine benchmark. Rich layout recovery and Android validation remain open.
 
 ## M0 — Foundation
 - [x] Create Rust workspace and core/server boundaries.
 - [x] Add minimal Axum health server.
 - [x] Add minimal React/Vite frontend shell.
 - [x] Document architecture and implementation sequence.
-- [ ] Verify clean-clone Rust and frontend builds.
-- [ ] Add CI for formatting, checks, tests, and frontend build.
+- [x] Verify clean-checkout Rust and frontend builds in CI.
+- [x] Add CI for formatting, Clippy, tests, PDF benchmark, and frontend build.
 
 **Exit criteria:** a fresh checkout passes the documented checks.
 
 ## M1 — PDF backend evaluation
-- [ ] Build a small, legally usable evaluation corpus.\n- [x] Document the initial backend shortlist and evaluation scorecard in [pdf-backend-evaluation.md](docs/pdf-backend-evaluation.md).
-- [ ] Compare candidate backends on text extraction and page coordinates.
+- [x] Create a small, self-authored evaluation corpus.
+- [x] Document the backend shortlist and evaluation scorecard in [pdf-backend-evaluation.md](docs/pdf-backend-evaluation.md).
+- [x] Compare pdfplumber and pdf-extract on text extraction speed and output size.
+- [ ] Compare candidate backends on page coordinates and reading order.
 - [ ] Check font/style metadata and image extraction.
 - [ ] Check license, maintenance, native dependencies, and target-platform support.
 - [ ] Prototype Android build implications before committing.
-- [ ] Record the decision and limitations in an architecture decision record.
+- [ ] Record the production backend decision and limitations in an architecture decision record.
 
-**Exit criteria:** one backend is selected using reproducible tests and documented trade-offs.
+**Exit criteria:** one backend is selected using representative, reproducible quality tests and documented trade-offs.
 
 ## M2 — Intermediate document model
 - [ ] Define document, page, block, span, and image types.
@@ -31,17 +33,18 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 - [ ] Define conversion options, warnings, and structured errors.
 - [ ] Add model and serialization tests.
 
-**Exit criteria:** synthetic documents can be represented and validated without a PDF parser.
+**Exit criteria:** synthetic documents can be represented and validated independently of a PDF parser.
 
 ## M3 — First end-to-end conversion
-- [ ] Integrate the selected backend behind an adapter.
-- [ ] Extract text and positional metadata.
-- [ ] Normalize extraction into the PaperFlow model.
-- [ ] Implement deterministic Markdown rendering.
+- [x] Integrate the first backend behind the core conversion API.
+- [x] Extract searchable text page-by-page.
+- [x] Render extracted text to Markdown with page separators.
+- [x] Add single-page, multi-page, and invalid-input fixtures.
+- [ ] Extract positional metadata into the PaperFlow model.
 - [ ] Add a simple CLI/example for local conversion.
-- [ ] Add paragraph and heading fixtures.
+- [ ] Expand fixtures to cover paragraphs and heading hierarchy.
 
-**Exit criteria:** a sample text-based PDF converts to stable, readable Markdown.
+**Exit criteria:** a sample text-based PDF converts to stable, readable Markdown; richer structure follows in M4 and M5.
 
 ## M4 — Common structure recovery
 - [ ] Group lines into paragraphs.
@@ -66,9 +69,9 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 **Exit criteria:** common tables and embedded images survive conversion with documented limitations.
 
 ## M6 — API and playground
-- [ ] Add `POST /api/v1/convert` for PDF upload.
-- [ ] Enforce upload limits and safe temporary-file handling.
-- [ ] Return Markdown, metadata, and warnings.
+- [x] Add `POST /api/convert` for raw PDF bytes.
+- [x] Enforce a 25 MiB request-body limit.
+- [ ] Return structured metadata and warnings.
 - [ ] Add API integration tests.
 - [ ] Add upload and result views to the frontend.
 - [ ] Add copy/download actions and clear error states.
@@ -106,7 +109,7 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 
 ## Immediate next steps
 
-1. Verify clean-build checks and add CI.
-2. Assemble representative PDF fixtures.
-3. Compare extraction backends.
-4. Choose a backend and document the trade-offs.
+1. Verify the new HTTP conversion route in CI and add API-level tests.
+2. Build the structured document model around text spans and geometry.
+3. Expand fixtures to cover columns, tables, lists, captions, Unicode, and scanned pages.
+4. Validate the pdfplumber Android target before treating it as the long-term backend.
