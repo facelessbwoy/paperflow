@@ -1,4 +1,5 @@
-use crate::model::{TextBlock, TextLine};
+use crate::model::{TextBlock, TextLine, TextSpan};
+use super::lines::group_spans_into_lines;
 use super::blocks::group_lines_into_blocks;
 use super::headings::infer_headings;
 
@@ -9,6 +10,52 @@ struct Cut {
     axis: Axis,
     position: f64,
     score: f64,
+}
+
+
+pub(crate) fn build_page_blocks_from_spans(
+    spans: &[TextSpan], page_width: f64, body_size: Option<f64>, body_family: Option<&str>,
+) -> Vec<TextBlock> {
+    let mut regions = Vec::new();
+    xy_cut_spans(spans.to_vec(), 0, &mut regions, page_width, body_size.unwrap_or(10.0));
+    let mut blocks = Vec::new();
+    for region in regions {
+        blocks.extend(group_lines_into_blocks(group_spans_into_lines(&region, page_width)));
+    }
+    infer_headings(&mut blocks, body_size, body_family);
+    blocks
+}
+
+fn xy_cut_spans(spans: Vec<TextSpan>, depth: usize, output: &mut Vec<Vec<TextSpan>>, page_width: f64, body_size: f64) {
+    if spans.len() < 12 || depth >= 18 {
+        if !spans.is_empty() { output.push(spans); }
+        return;
+    }
+    if let Some((gap, position)) = largest_gap(spans.iter().map(|s| (s.bbox.x0, s.bbox.x1)).collect()) {
+        let left = spans.iter().filter(|s| s.bbox.x1 <= position).count();
+        let right = spans.iter().filter(|s| s.bbox.x0 >= position).count();
+        if gap >= (page_width * 0.012).max(5.0) && left >= 8 && right >= 8 {
+            let (a, b): (Vec<_>, Vec<_>) = spans.into_iter().partition(|s| s.bbox.x1 <= position);
+            if !a.is_empty() && !b.is_empty() {
+                xy_cut_spans(a, depth + 1, output, page_width, body_size);
+                xy_cut_spans(b, depth + 1, output, page_width, body_size);
+                return;
+            }
+        }
+    }
+    if let Some((gap, position)) = largest_gap(spans.iter().map(|s| (s.bbox.y0, s.bbox.y1)).collect()) {
+        let top = spans.iter().filter(|s| s.bbox.y1 <= position).count();
+        let bottom = spans.iter().filter(|s| s.bbox.y0 >= position).count();
+        if gap >= (body_size * 0.85).max(6.0) && top >= 3 && bottom >= 3 {
+            let (a, b): (Vec<_>, Vec<_>) = spans.into_iter().partition(|s| s.bbox.y1 <= position);
+            if !a.is_empty() && !b.is_empty() {
+                xy_cut_spans(a, depth + 1, output, page_width, body_size);
+                xy_cut_spans(b, depth + 1, output, page_width, body_size);
+                return;
+            }
+        }
+    }
+    output.push(spans);
 }
 
 /// Segment a page recursively at whitespace gutters (XY-Cut). Each leaf is
