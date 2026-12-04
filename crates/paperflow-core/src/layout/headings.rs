@@ -3,9 +3,16 @@ use crate::model::{HeadingLevel, TextBlock, TextSpan};
 
 /// Calculate a character-weighted mode of font size across the full document.
 pub(crate) fn document_body_size(spans: &[TextSpan]) -> Option<f64> {
-    let mut buckets: HashMap<i64, usize> = HashMap::new();\n    for span in spans.iter().filter(|span| span.font_size > 0.0) {\n        let bucket = (span.font_size * 2.0).round() as i64;\n        *buckets.entry(bucket).or_default() += span.text.chars().count().max(1);\n    }
-    buckets.into_iter().max_by_key(|(_, weight)| *weight)\n        .map(|(bucket, _)| bucket as f64 / 2.0)
-}\n\n/// Infer headings using a character-weighted document body-size baseline and
+    let mut buckets: HashMap<i64, usize> = HashMap::new();
+    for span in spans.iter().filter(|span| span.font_size > 0.0) {
+        let bucket = (span.font_size * 2.0).round() as i64;
+        *buckets.entry(bucket).or_default() += span.text.chars().count().max(1);
+    }
+    buckets.into_iter().max_by_key(|(_, weight)| *weight)
+        .map(|(bucket, _)| bucket as f64 / 2.0)
+}
+
+/// Infer headings using a character-weighted document body-size baseline and
 /// multiple independent typographic/structural signals.
 pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>) {
     let Some(body_size) = body_size.filter(|size| *size > 0.0) else { return; };
