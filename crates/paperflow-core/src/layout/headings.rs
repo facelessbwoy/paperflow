@@ -72,7 +72,8 @@ pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>, b
             .map(|previous| (blocks[index].bbox.y0 - previous.bbox.y1).max(0.0))
             .unwrap_or(0.0);
         let whitespace_signal = normal_gap > 0.0 && previous_gap > normal_gap * 1.45;
-        let structural_signal = looks_structural(text)
+        let structural_signal = (looks_structural(text)
+            || (bold_ratio >= 0.65 && text.split_whitespace().count() <= 8))
             && text.split_whitespace().count() <= 14
             && !text.chars().last().is_some_and(|c| matches!(c, '.' | ',' | ';'));
 
