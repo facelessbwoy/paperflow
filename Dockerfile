@@ -7,7 +7,7 @@ RUN npm run build
 
 FROM rust:1.85-bookworm AS backend
 WORKDIR /app
-COPY Cargo.toml Cargo.lock* ./
+COPY Cargo.toml ./
 COPY crates/paperflow-core/Cargo.toml crates/paperflow-core/Cargo.toml
 COPY server/Cargo.toml server/Cargo.toml
 COPY crates crates
