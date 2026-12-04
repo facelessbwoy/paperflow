@@ -23,10 +23,7 @@ pub fn convert_pdf(pdf_bytes: &[u8]) -> Result<Conversion, ConversionError> {
         page.blocks.iter().filter_map(|block| {
             let text = block.text.trim();
             if text.is_empty() { return None; }
-            Some(match block.heading {
-                Some(level) => format!("{} {}", level.markdown(), text),
-                None => text.to_owned(),
-            })
+            Some(render_block_markdown(block))
         }).collect::<Vec<_>>().join("\n\n")
     }).collect::<Vec<_>>();
 
@@ -75,5 +72,41 @@ mod layout_tests {
         assert!(blocks[0].text.contains("left two"));
         assert!(blocks[1].text.contains("right one"));
         assert!(blocks[1].text.contains("right two"));
+    }
+}
+
+/// Preserve bold lead-in labels as inline Markdown rather than promoting them
+/// to standalone headings (for example, "New capital:").
+fn render_block_markdown(block: &TextBlock) -> String {
+    let text = block.text.trim();
+    if let Some(first_line) = block.lines.first() {
+        let mut label = String::new();
+        let mut consumed = 0usize;
+        let mut saw_bold = false;
+        for span in &first_line.spans {
+            if span.bold {
+                saw_bold = true;
+                label.push_str(&span.text);
+                consumed += span.text.chars().count();
+            } else if saw_bold {
+                break;
+            } else if !span.text.chars().all(char::is_whitespace) {
+                break;
+            }
+        }
+        let label = label.trim();
+        if label.ends_with(':') && label.split_whitespace().count() <= 5 {
+            let remainder = text.chars().skip(consumed).collect::<String>();
+            let remainder = remainder.trim_start();
+            return if remainder.is_empty() {
+                format!("**{}**", label)
+            } else {
+                format!("**{}** {}", label, remainder)
+            };
+        }
+    }
+    match block.heading {
+        Some(level) => format!("{} {}", level.markdown(), text),
+        None => text.to_owned(),
     }
 }
