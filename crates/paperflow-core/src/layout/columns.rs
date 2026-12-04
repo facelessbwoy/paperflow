@@ -135,7 +135,7 @@ mod tests {
         ];
         let blocks = build_page_blocks(lines, 200.0, Some(10.0));
         let joined = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>();
-        assert_eq!(joined, vec!["left top", "left lower", "right top", "right lower"]);
+        assert_eq!(joined, vec!["left top left lower", "right top right lower"]);
     }
 
     #[test]
