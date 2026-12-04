@@ -18,6 +18,7 @@ pub(crate) fn build_page_blocks(
     lines: Vec<TextLine>,
     page_width: f64,
     body_size: Option<f64>,
+    body_family: Option<&str>,
 ) -> Vec<TextBlock> {
     let mut regions = Vec::new();
     xy_cut(lines, 0, &mut regions, page_width);
@@ -25,7 +26,7 @@ pub(crate) fn build_page_blocks(
     for region in regions {
         blocks.extend(group_lines_into_blocks(region));
     }
-    infer_headings(&mut blocks, body_size);
+    infer_headings(&mut blocks, body_size, body_family);
     blocks
 }
 
@@ -133,7 +134,7 @@ mod tests {
             line("right top", 110.0, 20.0, 190.0, 30.0),
             line("right lower", 110.0, 32.0, 190.0, 42.0),
         ];
-        let blocks = build_page_blocks(lines, 200.0, Some(10.0));
+        let blocks = build_page_blocks(lines, 200.0, Some(10.0), Some("serif"));
         let joined = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>();
         assert_eq!(joined, vec!["left top left lower", "right top right lower"]);
     }
