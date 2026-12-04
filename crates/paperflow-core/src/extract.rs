@@ -33,6 +33,7 @@ pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
                 }
             }).collect();
 
+        let spans = deduplicate_overprinted_spans(spans);
         all_spans.extend(spans.iter().cloned());
         let lines = group_spans_into_lines(&spans, page_width);
         extracted.push((index + 1, spans, lines, page_width));
@@ -46,4 +47,31 @@ pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
     }).collect();
 
     Ok(Document { pages })
+}
+
+/// Remove only near-identical glyph overlays (commonly faux-bold PDF text).
+/// Same-character neighbors are preserved unless their boxes almost coincide.
+fn deduplicate_overprinted_spans(mut spans: Vec<TextSpan>) -> Vec<TextSpan> {
+    spans.sort_by(|a, b| a.bbox.y0.total_cmp(&b.bbox.y0)
+        .then_with(|| a.bbox.x0.total_cmp(&b.bbox.x0))
+        .then_with(|| a.text.cmp(&b.text)));
+    let mut kept: Vec<TextSpan> = Vec::with_capacity(spans.len());
+    'candidate: for span in spans {
+        for prior in kept.iter_mut().rev().take(12) {
+            if prior.text != span.text || (prior.font_size - span.font_size).abs()
+                > prior.font_size.max(span.font_size).max(1.0) * 0.12 { continue; }
+            let intersection = (prior.bbox.x1.min(span.bbox.x1) - prior.bbox.x0.max(span.bbox.x0)).max(0.0)
+                * (prior.bbox.y1.min(span.bbox.y1) - prior.bbox.y0.max(span.bbox.y0)).max(0.0);
+            let area_a = prior.bbox.width() * (prior.bbox.y1 - prior.bbox.y0).max(0.0);
+            let area_b = span.bbox.width() * (span.bbox.y1 - span.bbox.y0).max(0.0);
+            let smaller = area_a.min(area_b);
+            if smaller > 0.0 && intersection / smaller >= 0.82 {
+                prior.bold |= span.bold;
+                prior.italic |= span.italic;
+                continue 'candidate;
+            }
+        }
+        kept.push(span);
+    }
+    kept
 }
