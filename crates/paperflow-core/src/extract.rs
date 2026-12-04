@@ -1,5 +1,5 @@
 use pdfplumber::Pdf;
-use crate::layout::{build_page_blocks, group_spans_into_lines};
+use crate::layout::{build_page_blocks_from_spans, group_spans_into_lines};
 use crate::layout::headings::{document_body_family, document_body_size};
 use crate::model::{BoundingBox, Document, DocumentPage, TextSpan, ConversionError};
 
@@ -42,7 +42,7 @@ pub fn extract_document(pdf_bytes: &[u8]) -> Result<Document, ConversionError> {
     let body_size = document_body_size(&all_spans);
     let body_family = document_body_family(&all_spans);
     let pages = extracted.into_iter().map(|(page_number, spans, lines, page_width)| {
-        let blocks = build_page_blocks(lines.clone(), page_width, body_size, body_family.as_deref());
+        let blocks = build_page_blocks_from_spans(&spans, page_width, body_size, body_family.as_deref());
         DocumentPage { page_number, spans, lines, blocks }
     }).collect();
 
