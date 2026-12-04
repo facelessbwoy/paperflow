@@ -48,11 +48,23 @@ Run the same in-memory fixtures through pdfplumber and pdf-extract:
 cargo bench -p paperflow-core --bench candidates
 ```
 
-Each fixture is opened and extracted 10 times per candidate. The benchmark
+Each fixture is opened and extracted 50 times per candidate. The benchmark
 prints average milliseconds per iteration and extracted character counts.
 Run both candidates on the same machine and toolchain; timings from different
 CI workers are not directly comparable. GitHub Actions runs this benchmark
 after the Rust tests and retains the measurements in the job log.
+
+Observed CI baseline (Ubuntu, Rust 1.100.1, 50 iterations per fixture):
+
+| Fixture | pdfplumber | pdf-extract |
+|---|---:|---:|
+| Basic, one page | 0.186 ms/iteration | 0.778 ms/iteration |
+| Multi-page | 0.190 ms/iteration | 1.500 ms/iteration |
+
+These tiny synthetic PDFs are useful for a plumbing and speed baseline only.
+The character counts differed between engines, so speed alone is not a fidelity
+score. Timings are machine-specific and should only be compared on the same
+runner/toolchain.
 
 This benchmark currently excludes pdfium-render because its native runtime
 library is not provisioned in CI. It is therefore a two-candidate extraction
