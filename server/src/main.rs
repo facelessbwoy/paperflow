@@ -1,38 +1,153 @@
 use axum::{
     body::{Body, Bytes},
     extract::DefaultBodyLimit,
-    http::{header, Response, StatusCode},
+    http::{header, HeaderMap, HeaderValue, Request, Response, StatusCode},
+    middleware::{self, Next},
     routing::{get, post},
     Router,
 };
+use std::time::Instant;
+use tower_http::services::ServeDir;
+use tracing_subscriber::EnvFilter;
+use uuid::Uuid;
+
+const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 
 async fn health() -> &'static str {
     "PaperFlow API is running"
 }
 
-async fn convert_pdf_handler(body: Bytes) -> Result<Response<Body>, (StatusCode, String)> {
-    let conversion = paperflow_core::convert_pdf(&body)
-        .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()))?;
+async fn convert_pdf_handler(
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response<Body>, (StatusCode, String)> {
+    let request_id = headers
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("unknown");
+    let byte_count = body.len();
+    let started = Instant::now();
 
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "text/markdown; charset=utf-8")
-        .header("x-paperflow-page-count", conversion.page_count.to_string())
-        .body(Body::from(conversion.markdown))
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+    if byte_count == 0 {
+        tracing::warn!(event = "conversion.rejected", request_id, reason = "empty_upload");
+        return Err((StatusCode::BAD_REQUEST, "The uploaded file is empty.".into()));
+    }
+
+    tracing::info!(
+        event = "conversion.started",
+        request_id,
+        upload_bytes = byte_count,
+        content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("unknown")
+    );
+
+    match paperflow_core::convert_pdf(&body) {
+        Ok(conversion) => {
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            tracing::info!(
+                event = "conversion.completed",
+                request_id,
+                upload_bytes = byte_count,
+                page_count = conversion.page_count,
+                output_bytes = conversion.markdown.len(),
+                elapsed_ms
+            );
+
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "text/markdown; charset=utf-8")
+                .header("x-paperflow-page-count", conversion.page_count.to_string())
+                .body(Body::from(conversion.markdown))
+                .map_err(|error| {
+                    tracing::error!(event = "response.build_failed", request_id, error = %error);
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Could not build conversion response.".into())
+                })
+        }
+        Err(error) => {
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            tracing::error!(
+                event = "conversion.failed",
+                request_id,
+                upload_bytes = byte_count,
+                elapsed_ms,
+                error = %error
+            );
+            Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("PaperFlow could not read this PDF. Reference: {request_id}"),
+            ))
+        }
+    }
+}
+
+async fn request_logger(request: Request<Body>, next: Next) -> Response<Body> {
+    let request_id = request
+        .headers()
+        .get("Rndr-Id")
+        .or_else(|| request.headers().get("x-request-id"))
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let content_length = request
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("unknown")
+        .to_owned();
+    let request_header = HeaderValue::from_str(&request_id).unwrap_or_else(|_| HeaderValue::from_static("unknown"));
+    let (mut parts, body) = request.into_parts();
+    parts.headers.insert("x-request-id", request_header);
+    let request = Request::from_parts(parts, body);
+    let started = Instant::now();
+
+    tracing::info!(
+        event = "http.request.started",
+        request_id = %request_id,
+        method = %method,
+        path = %path,
+        content_length = %content_length
+    );
+
+    let mut response = next.run(request).await;
+    let status = response.status();
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    if let Ok(value) = HeaderValue::from_str(&request_id) {
+        response.headers_mut().insert("x-request-id", value);
+    }
+
+    tracing::info!(
+        event = "http.request.completed",
+        request_id = %request_id,
+        method = %method,
+        path = %path,
+        status = status.as_u16(),
+        elapsed_ms
+    );
+    response
 }
 
 #[tokio::main]
 async fn main() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().json().with_env_filter(filter).init();
+
+    let port = std::env::var("PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(3000);
+
     let app = Router::new()
         .route("/health", get(health))
         .route("/api/convert", post(convert_pdf_handler))
-        .layer(DefaultBodyLimit::max(25 * 1024 * 1024));
+        .fallback_service(ServeDir::new("frontend/dist").append_index_html_on_directories(true))
+        .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
+        .layer(middleware::from_fn(request_logger));
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
         .await
         .expect("failed to bind API listener");
 
-    println!("PaperFlow API listening on http://127.0.0.1:3000");
+    tracing::info!(event = "server.started", port, max_upload_bytes = MAX_UPLOAD_BYTES);
     axum::serve(listener, app).await.expect("API server failed");
 }
