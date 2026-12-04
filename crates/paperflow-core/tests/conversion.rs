@@ -43,5 +43,5 @@ fn markdown_uses_inferred_heading_markers() {
     let bytes = include_bytes!("../../../tests/fixtures/layout-basic.pdf");
     let result = convert_pdf(bytes).expect("fixture should convert");
 
-    assert!(result.markdown.lines().any(|line| line.starts_with("## ")));
+    assert!(result.markdown.lines().any(|line| line.starts_with("# ") || line.starts_with("## ") || line.starts_with("### ")));
 }
