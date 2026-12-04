@@ -35,7 +35,7 @@ fn xy_cut_spans(spans: Vec<TextSpan>, depth: usize, output: &mut Vec<Vec<TextSpa
         let left = spans.iter().filter(|s| s.bbox.x1 <= position).count();
         let right = spans.iter().filter(|s| s.bbox.x0 >= position).count();
         if gap >= (page_width * 0.012).max(5.0) && left >= 8 && right >= 8 {
-            let (a, b): (Vec<_>, Vec<_>) = spans.into_iter().partition(|s| s.bbox.x1 <= position);
+            let (a, b): (Vec<_>, Vec<_>) = spans.iter().cloned().partition(|s| s.bbox.x1 <= position);
             if !a.is_empty() && !b.is_empty() {
                 xy_cut_spans(a, depth + 1, output, page_width, body_size);
                 xy_cut_spans(b, depth + 1, output, page_width, body_size);
@@ -47,7 +47,7 @@ fn xy_cut_spans(spans: Vec<TextSpan>, depth: usize, output: &mut Vec<Vec<TextSpa
         let top = spans.iter().filter(|s| s.bbox.y1 <= position).count();
         let bottom = spans.iter().filter(|s| s.bbox.y0 >= position).count();
         if gap >= (body_size * 0.85).max(6.0) && top >= 3 && bottom >= 3 {
-            let (a, b): (Vec<_>, Vec<_>) = spans.into_iter().partition(|s| s.bbox.y1 <= position);
+            let (a, b): (Vec<_>, Vec<_>) = spans.iter().cloned().partition(|s| s.bbox.y1 <= position);
             if !a.is_empty() && !b.is_empty() {
                 xy_cut_spans(a, depth + 1, output, page_width, body_size);
                 xy_cut_spans(b, depth + 1, output, page_width, body_size);
