@@ -1,6 +1,6 @@
 mod blocks;
 mod columns;
-mod headings;
+pub(crate) mod headings;
 mod lines;
 
 pub(crate) use columns::build_page_blocks;
