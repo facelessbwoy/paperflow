@@ -26,7 +26,9 @@ pub struct ConversionError {
 
 impl ConversionError {
     fn from_backend(error: impl fmt::Display) -> Self {
-        Self { message: error.to_string() }
+        Self {
+            message: error.to_string(),
+        }
     }
 }
 
@@ -59,7 +61,10 @@ pub fn convert_pdf(pdf_bytes: &[u8]) -> Result<Conversion, ConversionError> {
 
     let markdown = page_texts.join("\n\n---\n\n");
 
-    Ok(Conversion { markdown, page_count })
+    Ok(Conversion {
+        markdown,
+        page_count,
+    })
 }
 
 fn normalize_page_text(text: &str) -> String {
