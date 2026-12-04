@@ -129,9 +129,9 @@ mod tests {
     fn recursively_orders_columns_and_horizontal_regions() {
         let lines = vec![
             line("left top", 10.0, 20.0, 90.0, 30.0),
-            line("left lower", 10.0, 60.0, 90.0, 70.0),
+            line("left lower", 10.0, 32.0, 90.0, 42.0),
             line("right top", 110.0, 20.0, 190.0, 30.0),
-            line("right lower", 110.0, 60.0, 190.0, 70.0),
+            line("right lower", 110.0, 32.0, 190.0, 42.0),
         ];
         let blocks = build_page_blocks(lines, 200.0, Some(10.0));
         let joined = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>();
@@ -143,9 +143,9 @@ mod tests {
         let lines = vec![
             line("full width title", 10.0, 0.0, 190.0, 10.0),
             line("left", 10.0, 30.0, 80.0, 40.0),
-            line("left next", 10.0, 50.0, 80.0, 60.0),
+            line("left next", 10.0, 43.0, 80.0, 53.0),
             line("right", 110.0, 30.0, 180.0, 40.0),
-            line("right next", 110.0, 50.0, 180.0, 60.0),
+            line("right next", 110.0, 43.0, 180.0, 53.0),
         ];
         let blocks = build_page_blocks(lines, 200.0, Some(10.0));
         assert_eq!(blocks[0].text, "full width title");
