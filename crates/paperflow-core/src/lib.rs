@@ -209,8 +209,8 @@ fn group_spans_into_lines(spans: &[TextSpan]) -> Vec<TextLine> {
     for span in sorted {
         let tolerance = (span.font_size * 0.45).max(2.0);
         let row_index = rows.iter().position(|row| {
-            let center = row.iter().map(|item| item.bbox.center_y()).sum::<f64>()
-                / row.len() as f64;
+            let center =
+                row.iter().map(|item| item.bbox.center_y()).sum::<f64>() / row.len() as f64;
             (center - span.bbox.center_y()).abs() <= tolerance
         });
 
@@ -296,14 +296,10 @@ fn group_lines_into_blocks(lines: Vec<TextLine>) -> Vec<TextBlock> {
                 .map(|span| span.font_size)
                 .sum::<f64>()
                 / previous.spans.len().max(1) as f64;
-            let current_size = line
-                .spans
-                .iter()
-                .map(|span| span.font_size)
-                .sum::<f64>()
+            let current_size = line.spans.iter().map(|span| span.font_size).sum::<f64>()
                 / line.spans.len().max(1) as f64;
-            let same_scale = (previous_size - current_size).abs()
-                <= previous_size.max(current_size) * 0.22;
+            let same_scale =
+                (previous_size - current_size).abs() <= previous_size.max(current_size) * 0.22;
 
             vertical_gap >= -2.0
                 && vertical_gap <= 1.8 * current_size.max(10.0)
@@ -360,8 +356,7 @@ fn infer_headings(blocks: &mut [TextBlock]) {
 
         let average_size =
             spans.iter().map(|span| span.font_size).sum::<f64>() / spans.len() as f64;
-        let bold_ratio =
-            spans.iter().filter(|span| span.bold).count() as f64 / spans.len() as f64;
+        let bold_ratio = spans.iter().filter(|span| span.bold).count() as f64 / spans.len() as f64;
         if average_size < body_size * 1.12 {
             continue;
         }
