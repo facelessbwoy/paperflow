@@ -1,38 +1,42 @@
-# API design (planned)
+# HTTP API
 
 The HTTP service is a thin adapter around `paperflow-core`.
 
-## Current endpoint
-
-### `GET /health`
+## `GET /health`
 
 Returns a plain-text status response for local development.
 
-## Planned endpoint
+## `POST /api/convert`
 
-### `POST /api/v1/convert`
+Accepts the raw PDF bytes in the request body.
 
-Accepts a PDF upload as multipart form data.
+Request headers:
 
-Provisional response:
+- `Content-Type: application/pdf`
 
-```json
-{
-  "markdown": "# Converted document",
-  "warnings": [],
-  "metadata": { "page_count": 1 }
-}
+Response:
+
+- `200 OK` with Markdown in the response body.
+- `Content-Type: text/markdown; charset=utf-8`.
+- `x-paperflow-page-count` reports the number of pages read.
+- `422 Unprocessable Entity` when the input cannot be parsed as a PDF.
+
+The request body is limited to 25 MiB. The endpoint processes the document
+synchronously and does not write it to a temporary file.
+
+Example:
+
+```sh
+curl --data-binary @document.pdf \
+  -H "Content-Type: application/pdf" \
+  http://127.0.0.1:3000/api/convert
 ```
 
-The exact schema will be finalized with the document model.
+## Current conversion scope
 
-## Requirements
+The first backend extracts searchable page text and inserts Markdown
+horizontal rules between non-empty pages. It does not yet infer heading
+levels, tables, image placement, or OCR text. Those features require the
+structured document model and expanded fixture suite.
 
-- Configurable upload-size limit.
-- Input validation and actionable errors.
-- Safe temporary-file handling and cleanup.
-- No server filesystem paths in client-facing errors.
-- Warnings for ambiguous or unsupported content.
-- Keep conversion synchronous initially; add background processing only if measured workloads require it.
-
-The conversion endpoint is not implemented yet.
+The core library remains independently usable without the HTTP server.
