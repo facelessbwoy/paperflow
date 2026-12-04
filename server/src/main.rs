@@ -12,6 +12,7 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 
 const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
+const MIN_EXPECTED_TEXT_PER_PAGE: usize = 10;
 
 async fn health() -> &'static str {
     "PaperFlow API is running"
@@ -43,16 +44,32 @@ async fn convert_pdf_handler(
     match paperflow_core::convert_pdf(&body) {
         Ok(conversion) => {
             let elapsed_ms = started.elapsed().as_millis() as u64;
+            let output_bytes = conversion.markdown.len();
+            let expected_minimum = conversion.page_count.saturating_mul(MIN_EXPECTED_TEXT_PER_PAGE);
+            let low_content = conversion.page_count > 0 && output_bytes < expected_minimum;
+
+            if low_content {
+                tracing::warn!(
+                    event = "conversion.low_content",
+                    request_id,
+                    page_count = conversion.page_count,
+                    output_bytes,
+                    expected_minimum_bytes = expected_minimum,
+                    reason = "output_below_minimum_text_threshold"
+                );
+            }
+
             tracing::info!(
                 event = "conversion.completed",
                 request_id,
                 upload_bytes = byte_count,
                 page_count = conversion.page_count,
-                output_bytes = conversion.markdown.len(),
-                elapsed_ms
+                output_bytes,
+                elapsed_ms,
+                low_content
             );
 
-            Response::builder()
+            let mut response = Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, "text/markdown; charset=utf-8")
                 .header("x-paperflow-page-count", conversion.page_count.to_string())
@@ -60,7 +77,15 @@ async fn convert_pdf_handler(
                 .map_err(|error| {
                     tracing::error!(event = "response.build_failed", request_id, error = %error);
                     (StatusCode::INTERNAL_SERVER_ERROR, "Could not build conversion response.".into())
-                })
+                })?;
+
+            if low_content {
+                response.headers_mut().insert(
+                    "x-paperflow-warning",
+                    HeaderValue::from_static("Very little text was extracted for this page count. The PDF may be scanned or the extraction quality may be poor."),
+                );
+            }
+            Ok(response)
         }
         Err(error) => {
             let elapsed_ms = started.elapsed().as_millis() as u64;
