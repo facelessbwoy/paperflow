@@ -10,9 +10,7 @@ async fn health() -> &'static str {
     "PaperFlow API is running"
 }
 
-async fn convert_pdf_handler(
-    body: Bytes,
-) -> Result<Response<Body>, (StatusCode, String)> {
+async fn convert_pdf_handler(body: Bytes) -> Result<Response<Body>, (StatusCode, String)> {
     let conversion = paperflow_core::convert_pdf(&body)
         .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()))?;
 
