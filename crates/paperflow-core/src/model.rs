@@ -144,7 +144,7 @@ pub struct ImageAsset {
     pub caption: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ConversionReport {
     pub markdown: String,
     pub page_count: usize,
