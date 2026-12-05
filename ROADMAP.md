@@ -47,23 +47,23 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 **Exit criteria:** a sample text-based PDF converts to stable, readable Markdown; richer structure follows in M4 and M5.
 
 ## M4 — Common structure recovery
-- [ ] Group lines into paragraphs.
-- [ ] Infer heading levels from typography and layout.
-- [ ] Detect ordered and unordered lists.
-- [ ] Improve multi-column reading order.
-- [ ] Identify recurring headers and footers conservatively.
-- [ ] Preserve links and basic inline emphasis.
-- [ ] Emit warnings when interpretation is uncertain.
+- [x] Group lines into paragraphs.
+- [x] Infer heading levels from typography and layout.
+- [x] Detect ordered and unordered lists conservatively.
+- [x] Improve multi-column reading order.
+- [x] Identify recurring headers and footers conservatively.
+- [ ] Preserve links; basic inline emphasis is supported, but hyperlink annotations still need a backend-neutral model.
+- [x] Emit warnings when interpretation is uncertain.
 
 **Exit criteria:** fixtures validate supported common layouts.
 
 ## M5 — Tables and images
-- [ ] Detect table regions and row/column relationships.
-- [ ] Render simple tables as Markdown tables.
-- [ ] Define fallbacks for merged or irregular cells.
-- [ ] Extract images to a configurable output directory.
-- [ ] Link images with stable relative paths.
-- [ ] Associate captions only when evidence is strong.
+- [x] Detect table regions and row/column relationships.
+- [x] Render simple tables as Markdown tables.
+- [x] Define fallbacks for merged or irregular cells.
+- [x] Extract images to a configurable output directory.
+- [x] Link images with stable relative paths.
+- [x] Associate captions only when evidence is strong.
 - [ ] Add multi-page table and caption fixtures.
 
 **Exit criteria:** common tables and embedded images survive conversion with documented limitations.
@@ -109,7 +109,7 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 
 ## Immediate next steps
 
-1. Verify the new HTTP conversion route in CI and add API-level tests.
-2. Build the structured document model around text spans and geometry.
-3. Expand fixtures to cover columns, tables, lists, captions, Unicode, and scanned pages.
+1. Add a versioned HTTP detailed-report/package route for warnings and extracted assets.
+2. Add self-authored/openly licensed M4/M5 fixtures, including irregular and multi-page tables.
+3. Carry hyperlink annotations through the backend adapter and render safe Markdown links.
 4. Validate the pdfplumber Android target before treating it as the long-term backend.

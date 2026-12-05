@@ -103,6 +103,10 @@ pub(crate) fn infer_headings(blocks: &mut [TextBlock], body_size: Option<f64>, b
             HeadingLevel::H4
         } else if scale >= 1.10 && score >= 2.5 {
             HeadingLevel::H5
+        } else if score >= 3.0 && structural_signal {
+            // A body-sized but clearly structural/bold section label should
+            // remain a meaningful section heading, not fall through to H6.
+            HeadingLevel::H2
         } else if score >= 3.0 && (bold_ratio >= 0.65 || structural_signal) {
             HeadingLevel::H6
         } else {

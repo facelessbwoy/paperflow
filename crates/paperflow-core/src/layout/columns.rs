@@ -1,11 +1,15 @@
-use crate::model::{TextBlock, TextLine, TextSpan};
+use crate::model::{TextBlock, TextSpan};
+#[cfg(test)]
+use crate::model::TextLine;
 use super::lines::group_spans_into_lines;
 use super::blocks::group_lines_into_blocks;
 use super::headings::infer_headings;
 
+#[cfg(test)]
 #[derive(Clone, Copy)]
 enum Axis { X, Y }
 
+#[cfg(test)]
 struct Cut {
     axis: Axis,
     position: f64,
@@ -61,6 +65,7 @@ fn xy_cut_spans(spans: Vec<TextSpan>, depth: usize, output: &mut Vec<Vec<TextSpa
 /// Segment a page recursively at whitespace gutters (XY-Cut). Each leaf is
 /// converted independently so columns, sidebars and full-width bands cannot
 /// be merged into the same paragraph.
+#[cfg(test)]
 pub(crate) fn build_page_blocks(
     lines: Vec<TextLine>,
     page_width: f64,
@@ -77,6 +82,7 @@ pub(crate) fn build_page_blocks(
     blocks
 }
 
+#[cfg(test)]
 fn xy_cut(lines: Vec<TextLine>, depth: usize, output: &mut Vec<Vec<TextLine>>, page_width: f64) {
     if lines.len() <= 1 || depth >= 16 {
         if !lines.is_empty() { output.push(lines); }
@@ -105,6 +111,7 @@ fn xy_cut(lines: Vec<TextLine>, depth: usize, output: &mut Vec<Vec<TextLine>>, p
     xy_cut(second, depth + 1, output, page_width);
 }
 
+#[cfg(test)]
 fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
     let min_x = lines.iter().map(|l| l.bbox.x0).fold(f64::INFINITY, f64::min);
     let max_x = lines.iter().map(|l| l.bbox.x1).fold(f64::NEG_INFINITY, f64::max);

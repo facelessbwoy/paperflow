@@ -19,7 +19,14 @@ pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec
                     .fold(0.0_f64, f64::max);
                 let center_delta = (row.iter().map(|item| item.bbox.center_y()).sum::<f64>() / row.len() as f64
                     - span.bbox.center_y()).abs();
-                let baseline_limit = row.iter().map(|item| item.font_size).fold(span.font_size, f64::max) * 0.55;
+                // A large display glyph can overlap a nearby subtitle or label
+                // in its bounding box. Using the largest font size here makes
+                // those different visual rows collapse into one line. The
+                // smaller participating size gives a tighter baseline window,
+                // while still allowing superscripts/subscripts to stay with
+                // their main line.
+                let baseline_limit = row.iter().map(|item| item.font_size)
+                    .fold(span.font_size, f64::min) * 0.55;
                 (overlap >= 0.50 && center_delta <= baseline_limit).then_some((index, overlap))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -158,5 +165,17 @@ mod tests {
         ];
         let lines = group_spans_into_lines(&spans, 600.0);
         assert_eq!(lines.len(), 2);
+    }
+
+    #[test]
+    fn keeps_overlapping_display_title_and_subtitle_on_separate_lines() {
+        let spans = vec![
+            span_at("Title", 0.0, 100.0, 0.0, 80.0, 80.0),
+            span_at("subtitle", 100.0, 150.0, 70.0, 83.0, 13.0),
+        ];
+        let lines = group_spans_into_lines(&spans, 600.0);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "Title");
+        assert_eq!(lines[1].text, "subtitle");
     }
 }

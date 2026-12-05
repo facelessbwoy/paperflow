@@ -1,4 +1,4 @@
-use paperflow_core::convert_pdf;
+use paperflow_core::{convert_pdf, convert_pdf_with_options, ConversionOptions};
 
 #[test]
 fn converts_searchable_pdf_to_markdown_text() {
@@ -44,4 +44,15 @@ fn markdown_uses_inferred_heading_markers() {
     let result = convert_pdf(bytes).expect("fixture should convert");
 
     assert!(result.markdown.lines().any(|line| line.starts_with("# ") || line.starts_with("## ") || line.starts_with("### ")));
+}
+
+#[test]
+fn detailed_report_preserves_markdown_and_exposes_diagnostics() {
+    let bytes = include_bytes!("../../../tests/fixtures/layout-basic.pdf");
+    let report = convert_pdf_with_options(bytes, &ConversionOptions::default()).expect("fixture should convert");
+
+    assert_eq!(report.page_count, 1);
+    assert!(report.markdown.contains("PaperFlow Fixture"));
+    assert!(report.assets.is_empty());
+    assert!(report.warnings.iter().all(|warning| warning.page_number.unwrap_or(1) >= 1));
 }
