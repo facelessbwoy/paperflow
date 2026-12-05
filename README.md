@@ -46,10 +46,13 @@ See [live testing and diagnostics](docs/live-testing.md).
 ## Current limitations
 
 - The PDF backend is an experimental searchable-PDF prototype.
-- Heading and reading-order recovery use heuristics and need broader real-document evaluation.
-- OCR, reliable table reconstruction and embedded-image placement are not implemented.
+- Heading and reading-order recovery use geometry/typography heuristics; ambiguous cases are reported rather than silently treated as certain.
+- M6 covers mixed regions, six heading levels, inline style runs, guarded cross-page hyphenation, and regression evidence; it does not add OCR, rotated-text normalization, hyperlinks, math extraction, or multi-page table merging.
+- Complex merged/irregular tables and ambiguous captions still use deterministic fallbacks and warnings.
 - Uploads are limited to 25 MB.
 - Render Hobby log retention is limited; this is not a permanent audit store.
+
+See [M6 layout-quality evidence](docs/m6-layout-quality.md) for the fixture corpus, benchmark run, and known limitations.
 
 ## Development principles
 

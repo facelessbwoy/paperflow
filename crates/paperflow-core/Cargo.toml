@@ -13,3 +13,7 @@ pdf-extract = "0.7.12"
 [[bench]]
 name = "candidates"
 harness = false
+
+[[bench]]
+name = "layout_quality"
+harness = false

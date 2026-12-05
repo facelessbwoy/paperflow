@@ -52,8 +52,8 @@ The HTTP route currently uses the compatibility Markdown path. Asset packaging a
 
 ## Current conversion scope
 
-M4 supports paragraph grouping, typography-based headings, conservative ordered/unordered lists, repeated header/footer suppression when repeated regions are unambiguous, and span-local bold/italic rendering. Link annotations are not yet carried through the PaperFlow model.
+M4 supports paragraph grouping, typography-based headings, conservative ordered/unordered lists, repeated header/footer suppression when repeated regions are unambiguous, and span-local bold/italic rendering. M6 extends this with mixed-layout region ordering, all six heading levels, coalesced inline style runs, guarded cross-page hyphenation repair, and diagnostics for ambiguous reading order. Link annotations are not yet carried through the PaperFlow model.
 
-M5 supports simple rectangular tables, deterministic tab-separated fallbacks for irregular tables, optional embedded image extraction, safe relative asset paths, and strong-evidence `Figure`/`Fig.`/`Table` captions. Multi-page table merging, OCR, complex merged cells, and advanced image transcoding are not yet supported.
+M5 supports simple rectangular tables, deterministic tab-separated fallbacks for irregular tables, optional embedded image extraction, safe relative asset paths, and strong-evidence `Figure`/`Fig.`/`Table` captions. M6 keeps those fallbacks and adds uncertain-caption and scanned-page diagnostics. Multi-page table merging, OCR, complex merged cells, rotated-text normalization, and advanced image transcoding are not yet supported.
 
 The core library remains independently usable without the HTTP server.

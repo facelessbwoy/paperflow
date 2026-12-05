@@ -1,13 +1,17 @@
-use crate::model::{TextBlock, TextSpan};
-#[cfg(test)]
-use crate::model::TextLine;
-use super::lines::group_spans_into_lines;
 use super::blocks::group_lines_into_blocks;
 use super::headings::infer_headings;
+use super::lines::group_spans_into_lines;
+use super::regions::partition_lines;
+#[cfg(test)]
+use crate::model::TextLine;
+use crate::model::{TextBlock, TextSpan};
 
 #[cfg(test)]
 #[derive(Clone, Copy)]
-enum Axis { X, Y }
+enum Axis {
+    X,
+    Y,
+}
 
 #[cfg(test)]
 struct Cut {
@@ -16,50 +20,19 @@ struct Cut {
     score: f64,
 }
 
-
 pub(crate) fn build_page_blocks_from_spans(
-    spans: &[TextSpan], page_width: f64, body_size: Option<f64>, body_family: Option<&str>,
+    spans: &[TextSpan],
+    page_width: f64,
+    body_size: Option<f64>,
+    body_family: Option<&str>,
 ) -> Vec<TextBlock> {
-    let mut regions = Vec::new();
-    xy_cut_spans(spans.to_vec(), 0, &mut regions, page_width, body_size.unwrap_or(10.0));
     let mut blocks = Vec::new();
-    for region in regions {
-        blocks.extend(group_lines_into_blocks(group_spans_into_lines(&region, page_width)));
+    let lines = group_spans_into_lines(spans, page_width);
+    for region in partition_lines(lines, page_width) {
+        blocks.extend(group_lines_into_blocks(region));
     }
     infer_headings(&mut blocks, body_size, body_family);
     blocks
-}
-
-fn xy_cut_spans(spans: Vec<TextSpan>, depth: usize, output: &mut Vec<Vec<TextSpan>>, page_width: f64, body_size: f64) {
-    if spans.len() < 12 || depth >= 18 {
-        if !spans.is_empty() { output.push(spans); }
-        return;
-    }
-    if let Some((gap, position)) = largest_gap(spans.iter().map(|s| (s.bbox.x0, s.bbox.x1)).collect()) {
-        let left = spans.iter().filter(|s| s.bbox.x1 <= position).count();
-        let right = spans.iter().filter(|s| s.bbox.x0 >= position).count();
-        if gap >= (page_width * 0.012).max(5.0) && left >= 8 && right >= 8 {
-            let (a, b): (Vec<_>, Vec<_>) = spans.iter().cloned().partition(|s| s.bbox.x1 <= position);
-            if !a.is_empty() && !b.is_empty() {
-                xy_cut_spans(a, depth + 1, output, page_width, body_size);
-                xy_cut_spans(b, depth + 1, output, page_width, body_size);
-                return;
-            }
-        }
-    }
-    if let Some((gap, position)) = largest_gap(spans.iter().map(|s| (s.bbox.y0, s.bbox.y1)).collect()) {
-        let top = spans.iter().filter(|s| s.bbox.y1 <= position).count();
-        let bottom = spans.iter().filter(|s| s.bbox.y0 >= position).count();
-        if gap >= (body_size * 0.85).max(6.0) && top >= 3 && bottom >= 3 {
-            let (a, b): (Vec<_>, Vec<_>) = spans.iter().cloned().partition(|s| s.bbox.y1 <= position);
-            if !a.is_empty() && !b.is_empty() {
-                xy_cut_spans(a, depth + 1, output, page_width, body_size);
-                xy_cut_spans(b, depth + 1, output, page_width, body_size);
-                return;
-            }
-        }
-    }
-    output.push(spans);
 }
 
 /// Segment a page recursively at whitespace gutters (XY-Cut). Each leaf is
@@ -85,7 +58,9 @@ pub(crate) fn build_page_blocks(
 #[cfg(test)]
 fn xy_cut(lines: Vec<TextLine>, depth: usize, output: &mut Vec<Vec<TextLine>>, page_width: f64) {
     if lines.len() <= 1 || depth >= 16 {
-        if !lines.is_empty() { output.push(lines); }
+        if !lines.is_empty() {
+            output.push(lines);
+        }
         return;
     }
 
@@ -113,10 +88,22 @@ fn xy_cut(lines: Vec<TextLine>, depth: usize, output: &mut Vec<Vec<TextLine>>, p
 
 #[cfg(test)]
 fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
-    let min_x = lines.iter().map(|l| l.bbox.x0).fold(f64::INFINITY, f64::min);
-    let max_x = lines.iter().map(|l| l.bbox.x1).fold(f64::NEG_INFINITY, f64::max);
-    let min_y = lines.iter().map(|l| l.bbox.y0).fold(f64::INFINITY, f64::min);
-    let max_y = lines.iter().map(|l| l.bbox.y1).fold(f64::NEG_INFINITY, f64::max);
+    let min_x = lines
+        .iter()
+        .map(|l| l.bbox.x0)
+        .fold(f64::INFINITY, f64::min);
+    let max_x = lines
+        .iter()
+        .map(|l| l.bbox.x1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let min_y = lines
+        .iter()
+        .map(|l| l.bbox.y0)
+        .fold(f64::INFINITY, f64::min);
+    let max_y = lines
+        .iter()
+        .map(|l| l.bbox.y1)
+        .fold(f64::NEG_INFINITY, f64::max);
     let width = (max_x - min_x).max(1.0);
     let height = (max_y - min_y).max(1.0);
 
@@ -132,7 +119,11 @@ fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
             let left_count = lines.iter().filter(|line| line.bbox.x1 <= position).count();
             let right_count = lines.iter().filter(|line| line.bbox.x0 >= position).count();
             if left_count >= 2 && right_count >= 2 {
-                return Some(Cut { axis: Axis::X, position, score: gap / width });
+                return Some(Cut {
+                    axis: Axis::X,
+                    position,
+                    score: gap / width,
+                });
             }
         }
     }
@@ -140,15 +131,22 @@ fn best_cut(lines: &[TextLine], page_width: f64) -> Option<Cut> {
     if let Some((gap, position)) = y_gap {
         let threshold = (height * 0.018).max(7.0);
         if gap >= threshold {
-            return Some(Cut { axis: Axis::Y, position, score: gap / height });
+            return Some(Cut {
+                axis: Axis::Y,
+                position,
+                score: gap / height,
+            });
         }
     }
     None
 }
 
 /// Return the largest empty interval between merged projections.
+#[cfg(test)]
 fn largest_gap(mut intervals: Vec<(f64, f64)>) -> Option<(f64, f64)> {
-    if intervals.len() < 2 { return None; }
+    if intervals.len() < 2 {
+        return None;
+    }
     intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut merged: Vec<(f64, f64)> = Vec::new();
     for (start, end) in intervals {
@@ -161,7 +159,8 @@ fn largest_gap(mut intervals: Vec<(f64, f64)>) -> Option<(f64, f64)> {
         }
         merged.push((start, end));
     }
-    merged.windows(2)
+    merged
+        .windows(2)
         .map(|pair| (pair[1].0 - pair[0].1, (pair[1].0 + pair[0].1) / 2.0))
         .max_by(|a, b| a.0.total_cmp(&b.0))
 }
@@ -196,7 +195,10 @@ mod tests {
         ];
         let blocks = build_page_blocks(lines, 200.0, Some(10.0), Some("serif"));
         let joined = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>();
-        assert_eq!(joined, vec!["left top", "left lower", "right top", "right lower"]);
+        assert_eq!(
+            joined,
+            vec!["left top", "left lower", "right top", "right lower"]
+        );
     }
 
     #[test]
@@ -210,7 +212,9 @@ mod tests {
         ];
         let blocks = build_page_blocks(lines, 200.0, Some(10.0), Some("serif"));
         assert_eq!(blocks[0].text, "full width title");
-        assert!(blocks.iter().position(|b| b.text.contains("left next"))
-            < blocks.iter().position(|b| b.text.contains("right")));
+        assert!(
+            blocks.iter().position(|b| b.text.contains("left next"))
+                < blocks.iter().position(|b| b.text.contains("right"))
+        );
     }
 }
