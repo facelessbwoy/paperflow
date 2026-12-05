@@ -16,10 +16,10 @@
 - `paperflow-core/src/layout/` owns backend-neutral geometry and semantic recovery.
 - `paperflow-core/src/render.rs` owns Markdown formatting only.
 - `paperflow-core/src/assets.rs` owns deterministic, safe asset writes.
-- `paperflow-server` adapts HTTP requests to the core.
-- `frontend` calls the HTTP API and contains no PDF interpretation logic.
+- `paperflow-server` adapts HTTP requests to the core and serializes extracted image bytes for browser clients.
+- `frontend` calls the HTTP API, previews assets, and packages Markdown plus images into a ZIP without interpreting PDF structure.
 
-The core must not depend on Axum or React. The server currently uses the compatibility Markdown conversion path; a future versioned API can package the detailed report and extracted assets.
+The core must not depend on Axum or React. The server uses the detailed conversion API with image extraction enabled; the browser packages the returned asset bytes alongside Markdown for download.
 
 ## Intermediate model
 
