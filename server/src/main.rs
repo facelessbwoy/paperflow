@@ -30,22 +30,34 @@ async fn convert_pdf_handler(
     let started = Instant::now();
 
     if byte_count == 0 {
-        tracing::warn!(event = "conversion.rejected", request_id, reason = "empty_upload");
-        return Err((StatusCode::BAD_REQUEST, "The uploaded file is empty.".into()));
+        tracing::warn!(
+            event = "conversion.rejected",
+            request_id,
+            reason = "empty_upload"
+        );
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "The uploaded file is empty.".into(),
+        ));
     }
 
     tracing::info!(
         event = "conversion.started",
         request_id,
         upload_bytes = byte_count,
-        content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("unknown")
+        content_type = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("unknown")
     );
 
     match paperflow_core::convert_pdf(&body) {
         Ok(conversion) => {
             let elapsed_ms = started.elapsed().as_millis() as u64;
             let output_bytes = conversion.markdown.len();
-            let expected_minimum = conversion.page_count.saturating_mul(MIN_EXPECTED_TEXT_PER_PAGE);
+            let expected_minimum = conversion
+                .page_count
+                .saturating_mul(MIN_EXPECTED_TEXT_PER_PAGE);
             let low_content = conversion.page_count > 0 && output_bytes < expected_minimum;
 
             if low_content {
@@ -76,7 +88,10 @@ async fn convert_pdf_handler(
                 .body(Body::from(conversion.markdown))
                 .map_err(|error| {
                     tracing::error!(event = "response.build_failed", request_id, error = %error);
-                    (StatusCode::INTERNAL_SERVER_ERROR, "Could not build conversion response.".into())
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Could not build conversion response.".into(),
+                    )
                 })?;
 
             if low_content {
@@ -120,7 +135,8 @@ async fn request_logger(request: Request<Body>, next: Next) -> Response<Body> {
         .and_then(|value| value.to_str().ok())
         .unwrap_or("unknown")
         .to_owned();
-    let request_header = HeaderValue::from_str(&request_id).unwrap_or_else(|_| HeaderValue::from_static("unknown"));
+    let request_header =
+        HeaderValue::from_str(&request_id).unwrap_or_else(|_| HeaderValue::from_static("unknown"));
     let (mut parts, body) = request.into_parts();
     parts.headers.insert("x-request-id", request_header);
     let request = Request::from_parts(parts, body);
@@ -155,7 +171,10 @@ async fn request_logger(request: Request<Body>, next: Next) -> Response<Body> {
 #[tokio::main]
 async fn main() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt().json().with_env_filter(filter).init();
+    tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(filter)
+        .init();
 
     let port = std::env::var("PORT")
         .ok()
@@ -173,6 +192,10 @@ async fn main() {
         .await
         .expect("failed to bind API listener");
 
-    tracing::info!(event = "server.started", port, max_upload_bytes = MAX_UPLOAD_BYTES);
+    tracing::info!(
+        event = "server.started",
+        port,
+        max_upload_bytes = MAX_UPLOAD_BYTES
+    );
     axum::serve(listener, app).await.expect("API server failed");
 }

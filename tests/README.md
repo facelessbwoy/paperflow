@@ -29,6 +29,22 @@ The committed `fixtures/m45/` corpus adds five self-authored PDFs:
 - `04-images-captions.pdf`: embedded images and strong figure captions;
 - `05-irregular-multipage.pdf`: irregular-table fallback, page boundaries, and a multi-page continuation.
 
+## M6 coverage
+
+The committed `fixtures/m6/` corpus adds three self-authored PDFs for advanced layout quality:
+
+- `06-mixed-layouts.pdf`: full-width band, callout, two regions, sidebar, and compact inline style runs;
+- `07-hyphenated-boundary.pdf`: a real page-boundary continuation with `inter-` + `national`, plus an unrelated paragraph;
+- `08-heading-quality.pdf`: distinct H1–H6 typography and a non-heading bold paragraph lead-in.
+
+Run the M6 benchmark with:
+
+```sh
+cargo bench -p paperflow-core --bench layout_quality
+```
+
+The benchmark compares raw pdfplumber extraction with the full converter on the same corpus. Exact recorded results and interpretation are in [docs/m6-layout-quality.md](../docs/m6-layout-quality.md). PDFs are test inputs only and remain excluded from Docker build context by `.dockerignore`.
+
 The next fixture additions should be self-authored or openly licensed PDFs for:
 
 - ordered/unordered lists and wrapped continuations;

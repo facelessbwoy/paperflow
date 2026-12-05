@@ -6,27 +6,37 @@ use crate::model::{BoundingBox, TextLine, TextSpan};
 pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec<TextLine> {
     let mut sorted = spans.to_vec();
     sorted.sort_by(|a, b| {
-        a.bbox.center_y().total_cmp(&b.bbox.center_y())
+        a.bbox
+            .center_y()
+            .total_cmp(&b.bbox.center_y())
             .then_with(|| a.bbox.x0.total_cmp(&b.bbox.x0))
     });
 
     let mut rows: Vec<Vec<TextSpan>> = Vec::new();
     for span in sorted {
-        let row_index = rows.iter().enumerate()
+        let row_index = rows
+            .iter()
+            .enumerate()
             .filter_map(|(index, row)| {
-                let overlap = row.iter()
+                let overlap = row
+                    .iter()
                     .map(|item| vertical_overlap_ratio(item.bbox, span.bbox))
                     .fold(0.0_f64, f64::max);
-                let center_delta = (row.iter().map(|item| item.bbox.center_y()).sum::<f64>() / row.len() as f64
-                    - span.bbox.center_y()).abs();
+                let center_delta = (row.iter().map(|item| item.bbox.center_y()).sum::<f64>()
+                    / row.len() as f64
+                    - span.bbox.center_y())
+                .abs();
                 // A large display glyph can overlap a nearby subtitle or label
                 // in its bounding box. Using the largest font size here makes
                 // those different visual rows collapse into one line. The
                 // smaller participating size gives a tighter baseline window,
                 // while still allowing superscripts/subscripts to stay with
                 // their main line.
-                let baseline_limit = row.iter().map(|item| item.font_size)
-                    .fold(span.font_size, f64::min) * 0.55;
+                let baseline_limit = row
+                    .iter()
+                    .map(|item| item.font_size)
+                    .fold(span.font_size, f64::min)
+                    * 0.55;
                 (overlap >= 0.50 && center_delta <= baseline_limit).then_some((index, overlap))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -64,20 +74,31 @@ pub(crate) fn group_spans_into_lines(spans: &[TextSpan], page_width: f64) -> Vec
         }
     }
 
-    lines.sort_by(|a, b| a.bbox.y0.total_cmp(&b.bbox.y0)
-        .then_with(|| a.bbox.x0.total_cmp(&b.bbox.x0)));
+    lines.sort_by(|a, b| {
+        a.bbox
+            .y0
+            .total_cmp(&b.bbox.y0)
+            .then_with(|| a.bbox.x0.total_cmp(&b.bbox.x0))
+    });
     lines
 }
 
 fn vertical_overlap_ratio(a: BoundingBox, b: BoundingBox) -> f64 {
     let overlap = (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
     let smaller_height = (a.y1 - a.y0).min(b.y1 - b.y0);
-    if smaller_height <= 0.0 { 0.0 } else { overlap / smaller_height }
+    if smaller_height <= 0.0 {
+        0.0
+    } else {
+        overlap / smaller_height
+    }
 }
 
 fn make_line(spans: Vec<TextSpan>) -> Option<TextLine> {
     let first = spans.first()?;
-    let bbox = spans.iter().skip(1).fold(first.bbox, |acc, span| acc.union(span.bbox));
+    let bbox = spans
+        .iter()
+        .skip(1)
+        .fold(first.bbox, |acc, span| acc.union(span.bbox));
     let mut text = String::new();
     let mut previous_right: Option<f64> = None;
     let mut previous_size = first.font_size;
@@ -96,7 +117,9 @@ fn make_line(spans: Vec<TextSpan>) -> Option<TextLine> {
         if let Some(right) = previous_right {
             let gap = span.bbox.x0 - right;
             // Infer a boundary only when the PDF did not provide a space glyph.
-            let word_gap = (previous_size.max(span.font_size).max(1.0) * 0.12).max(0.45);
+            // PDF character boxes often leave small kerning gaps; requiring a
+            // larger relative gap avoids turning those gaps into intra-word spaces.
+            let word_gap = (previous_size.max(span.font_size).max(1.0) * 0.20).max(0.8);
             if gap > word_gap && !text.ends_with(' ') {
                 text.push(' ');
             }
@@ -106,7 +129,11 @@ fn make_line(spans: Vec<TextSpan>) -> Option<TextLine> {
         previous_size = span.font_size;
     }
 
-    Some(TextLine { text: text.trim().to_owned(), bbox, spans })
+    Some(TextLine {
+        text: text.trim().to_owned(),
+        bbox,
+        spans,
+    })
 }
 
 #[cfg(test)]
@@ -130,7 +157,11 @@ mod tests {
 
     #[test]
     fn preserves_explicit_space_characters() {
-        let spans = vec![span("Hello", 0.0, 25.0), span(" ", 25.0, 29.0), span("world", 29.0, 54.0)];
+        let spans = vec![
+            span("Hello", 0.0, 25.0),
+            span(" ", 25.0, 29.0),
+            span("world", 29.0, 54.0),
+        ];
         let lines = group_spans_into_lines(&spans, 600.0);
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].text, "Hello world");

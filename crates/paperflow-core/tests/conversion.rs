@@ -43,16 +43,76 @@ fn markdown_uses_inferred_heading_markers() {
     let bytes = include_bytes!("../../../tests/fixtures/layout-basic.pdf");
     let result = convert_pdf(bytes).expect("fixture should convert");
 
-    assert!(result.markdown.lines().any(|line| line.starts_with("# ") || line.starts_with("## ") || line.starts_with("### ")));
+    assert!(result
+        .markdown
+        .lines()
+        .any(|line| line.starts_with("# ") || line.starts_with("## ") || line.starts_with("### ")));
 }
 
 #[test]
 fn detailed_report_preserves_markdown_and_exposes_diagnostics() {
     let bytes = include_bytes!("../../../tests/fixtures/layout-basic.pdf");
-    let report = convert_pdf_with_options(bytes, &ConversionOptions::default()).expect("fixture should convert");
+    let report = convert_pdf_with_options(bytes, &ConversionOptions::default())
+        .expect("fixture should convert");
 
     assert_eq!(report.page_count, 1);
     assert!(report.markdown.contains("PaperFlow Fixture"));
     assert!(report.assets.is_empty());
-    assert!(report.warnings.iter().all(|warning| warning.page_number.unwrap_or(1) >= 1));
+    assert!(report
+        .warnings
+        .iter()
+        .all(|warning| warning.page_number.unwrap_or(1) >= 1));
+}
+
+#[test]
+fn m6_mixed_layout_keeps_regions_ordered_and_style_runs_compact() {
+    let bytes = include_bytes!("../../../tests/fixtures/m6/06-mixed-layouts.pdf");
+    let result = convert_pdf(bytes).expect("mixed-layout fixture should convert");
+
+    let full_width = result
+        .markdown
+        .find("Full-width section")
+        .expect("full-width band should be present");
+    let left = result
+        .markdown
+        .find("Left Region")
+        .expect("left region should be present");
+    let right = result
+        .markdown
+        .find("Right Region")
+        .expect("right region should be present");
+    assert!(full_width < left && left < right);
+    assert!(!result.markdown.contains("**M****i****x"));
+    assert!(result.markdown.contains("**Mixed Layout Reconstruction**"));
+    assert!(!result.markdown.contains("separa te"));
+    assert!(!result.markdown.contains("It s"));
+    assert!(!result.markdown.contains("shoul d"));
+}
+
+#[test]
+fn m6_heading_fixture_preserves_all_six_levels_without_promoting_lead_in() {
+    let bytes = include_bytes!("../../../tests/fixtures/m6/08-heading-quality.pdf");
+    let result = convert_pdf(bytes).expect("heading-quality fixture should convert");
+
+    for marker in ["# ", "## ", "### ", "#### ", "##### ", "###### "] {
+        assert!(
+            result.markdown.lines().any(|line| line.starts_with(marker)),
+            "missing {marker:?}"
+        );
+    }
+    assert!(!result
+        .markdown
+        .lines()
+        .any(|line| line.starts_with("# Important:")));
+}
+
+#[test]
+fn m6_cross_page_hyphenation_repairs_only_the_matching_continuation() {
+    let bytes = include_bytes!("../../../tests/fixtures/m6/07-hyphenated-boundary.pdf");
+    let result = convert_pdf(bytes).expect("hyphenated-boundary fixture should convert");
+
+    assert_eq!(result.page_count, 2);
+    assert!(result.markdown.contains("international reconstruction"));
+    assert!(!result.markdown.contains("inter-"));
+    assert!(result.markdown.contains("A new paragraph remains separate"));
 }

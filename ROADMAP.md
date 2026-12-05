@@ -2,7 +2,7 @@
 
 The roadmap prioritizes a dependable conversion core. Advanced features and UI polish follow real extraction results.
 
-**Current state:** first searchable-PDF conversion is implemented in `paperflow-core`, with a thin HTTP endpoint and a two-engine benchmark. Rich layout recovery and Android validation remain open.
+**Current state:** searchable-PDF conversion and M6 advanced layout recovery are implemented in `paperflow-core`, with a thin HTTP endpoint and reproducible backend/layout benchmarks. API/playground packaging, OCR, and Android validation remain open.
 
 ## M0 — Foundation
 - [x] Create Rust workspace and core/server boundaries.
@@ -68,7 +68,17 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 
 **Exit criteria:** common tables and embedded images survive conversion with documented limitations.
 
-## M6 — API and playground
+## M6 — Advanced PDF layout reconstruction and conversion quality
+- [x] Partition mixed pages into full-width bands, columns, sidebars, and callouts before paragraph grouping.
+- [x] Preserve all six Markdown heading levels while rejecting ordinary bold paragraph lead-ins.
+- [x] Coalesce inline bold/italic runs, improve glyph spacing, and repair guarded cross-page hyphenation.
+- [x] Add mixed-layout, heading-quality, and cross-page regression fixtures and conversion assertions.
+- [x] Add ambiguous-order, uncertain-caption, table-fallback, and scanned-page diagnostics.
+- [x] Add a reproducible layout-quality benchmark and document evidence and limitations.
+
+**Exit criteria:** representative fixtures validate each claimed behavior and limitations are explicit. See [M6 evidence](docs/m6-layout-quality.md).
+
+## M7 — API and playground
 - [x] Add `POST /api/convert` for raw PDF bytes.
 - [x] Enforce a 25 MiB request-body limit.
 - [ ] Return structured metadata and warnings.
@@ -78,7 +88,7 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 
 **Exit criteria:** a user can upload a supported PDF in the browser and retrieve Markdown.
 
-## M7 — Advanced documents
+## M8 — Advanced documents
 - [ ] Evaluate optional OCR for scanned PDFs.
 - [ ] Evaluate math extraction and safe fallback representation.
 - [ ] Improve footnotes, references, and complex reading order.
@@ -87,7 +97,7 @@ The roadmap prioritizes a dependable conversion core. Advanced features and UI p
 
 **Exit criteria:** every added capability has fixtures, measurable behavior, and documented limitations.
 
-## M8 — Reuse and release
+## M9 — Reuse and release
 - [ ] Stabilize and document the public Rust API.
 - [ ] Document supported targets and native dependencies.
 - [ ] Validate the Android integration route.
