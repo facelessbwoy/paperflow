@@ -3,7 +3,78 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 type Health = "checking" | "online" | "offline";
-type OutputMode = "preview" | "source";
+type OutputMode = "preview" | "source" | "assets";
+type ExtractedAsset = { file_name: string; mime_type: string; page_number: number; byte_count: number; data_base64: string };
+type ConversionResponse = { markdown: string; page_count: number; assets: ExtractedAsset[] };
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function createZip(files: { name: string; data: Uint8Array }[]): Blob {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name.replace(/^\\/+|\\.\\.(?:\\/|$)/g, ""));
+    const checksum = crc32(file.data);
+    const local = new Uint8Array(30 + name.length);
+    const localView = new DataView(local.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x0800, true);
+    localView.setUint32(14, checksum, true);
+    localView.setUint32(18, file.data.length, true);
+    localView.setUint32(22, file.data.length, true);
+    localView.setUint16(26, name.length, true);
+    local.set(name, 30);
+    localParts.push(local, file.data);
+
+    const central = new Uint8Array(46 + name.length);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, 0x0800, true);
+    centralView.setUint32(16, checksum, true);
+    centralView.setUint32(20, file.data.length, true);
+    centralView.setUint32(24, file.data.length, true);
+    centralView.setUint16(28, name.length, true);
+    centralView.setUint32(42, offset, true);
+    central.set(name, 46);
+    centralParts.push(central);
+    offset += local.length + file.data.length;
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, files.length, true);
+  endView.setUint16(10, files.length, true);
+  endView.setUint32(12, centralSize, true);
+  endView.setUint32(16, offset, true);
+  return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function App() {
   const [file, setFile] = useState<File | null>(null);
@@ -11,6 +82,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [health, setHealth] = useState<Health>("checking");
   const [markdown, setMarkdown] = useState("");
+  const [assets, setAssets] = useState<ExtractedAsset[]>([]);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [requestId, setRequestId] = useState("");
   const [error, setError] = useState("");
@@ -138,7 +210,7 @@ export default function App() {
         </section>
 
         {(markdown || busy || elapsed !== null) && <section className="results">
-          <div className="section-heading"><div><p className="eyebrow">02 / ENGINE OUTPUT</p><h2>Conversion result</h2></div>{markdown && <div className="result-actions"><button onClick={copyMarkdown}>Copy Markdown</button><button onClick={downloadMarkdown}>Download .md</button></div>}</div>
+          <div className="section-heading"><div><p className="eyebrow">02 / ENGINE OUTPUT</p><h2>Conversion result</h2></div>{markdown && <div className="result-actions"><button onClick={copyMarkdown}>Copy Markdown</button><button onClick={downloadOutput}>{assets.length > 0 ? "Download ZIP" : "Download .md"}</button></div>}</div>
           {busy ? <div className="loading-state"><span className="spinner dark" /> Analysing text, layout and typography…</div> : markdown ? <>
             <div className="metrics"><div><strong>{pageCount}</strong><span>Pages</span></div><div><strong>{(markdown.length / 1000).toFixed(1)}k</strong><span>Characters</span></div><div><strong>{elapsed} ms</strong><span>Elapsed</span></div></div>
             {qualityWarning && <div className="quality-warning" role="status"><strong>Extraction quality warning</strong><span>{qualityWarning}</span></div>}
