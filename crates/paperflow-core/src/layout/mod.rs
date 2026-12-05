@@ -1,7 +1,10 @@
 mod blocks;
+pub(crate) mod captions;
 mod columns;
+pub(crate) mod lists;
 pub(crate) mod headings;
 mod lines;
+pub(crate) mod tables;
 
 #[cfg(test)]
 pub(crate) use columns::build_page_blocks;
