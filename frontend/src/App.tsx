@@ -27,7 +27,8 @@ function createZip(files: { name: string; data: Uint8Array }[]): Blob {
   const centralParts: Uint8Array[] = [];
   let offset = 0;
   for (const file of files) {
-    const name = encoder.encode(file.name.replace(/^\\/+|\\.\\.(?:\\/|$)/g, ""));
+    const safeName = file.name.split("/").filter((part) => part && part !== "." && part !== "..").join("/");
+    const name = encoder.encode(safeName || "asset");
     const checksum = crc32(file.data);
     const local = new Uint8Array(30 + name.length);
     const localView = new DataView(local.buffer);
