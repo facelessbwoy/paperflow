@@ -106,6 +106,7 @@ export default function App() {
     if (!candidate) return;
     setError("");
     setMarkdown("");
+    setAssets([]);
     setPageCount(null);
     setRequestId("");
     setElapsed(null);
@@ -128,6 +129,7 @@ export default function App() {
     setBusy(true);
     setError("");
     setMarkdown("");
+    setAssets([]);
     setPageCount(null);
     setRequestId("");
     setQualityWarning("");
@@ -144,11 +146,12 @@ export default function App() {
         const message = await response.text();
         throw new Error(message || `Conversion failed (HTTP ${response.status}).`);
       }
-      const result = await response.text();
-      const pages = Number(response.headers.get("x-paperflow-page-count") ?? 0);
-      setMarkdown(result);
+      const result = await response.json() as ConversionResponse;
+      const pages = Number(result.page_count ?? response.headers.get("x-paperflow-page-count") ?? 0);
+      setMarkdown(result.markdown);
+      setAssets(result.assets ?? []);
       setPageCount(pages);
-      setQualityWarning(response.headers.get("x-paperflow-warning") ?? (pages > 0 && result.trim().length < pages * 10
+      setQualityWarning(response.headers.get("x-paperflow-warning") ?? (pages > 0 && result.markdown.trim().length < pages * 10
         ? "Very little text was extracted for this page count. This may be a scanned PDF or an extraction-quality issue."
         : ""));
       setElapsed(Math.round(performance.now() - started));
@@ -165,13 +168,17 @@ export default function App() {
     await navigator.clipboard.writeText(markdown);
   }
 
-  function downloadMarkdown() {
-    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${file?.name.replace(/\.pdf$/i, "") || "paperflow-output"}.md`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+  function downloadOutput() {
+    const baseName = file?.name.replace(/\.pdf$/i, "") || "paperflow-output";
+    if (assets.length > 0) {
+      const files = [
+        { name: `${baseName}.md`, data: new TextEncoder().encode(markdown) },
+        ...assets.map((asset) => ({ name: asset.file_name, data: decodeBase64(asset.data_base64) })),
+      ];
+      saveBlob(createZip(files), `${baseName}.zip`);
+      return;
+    }
+    saveBlob(new Blob([markdown], { type: "text/markdown;charset=utf-8" }), `${baseName}.md`);
   }
 
   return (
@@ -204,7 +211,7 @@ export default function App() {
             <div className="upload-icon">↑</div>
             {file ? <><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · Ready to convert</span></> : <><strong>Drop your PDF here</strong><span>or click to browse your files</span></>}
           </div>
-          <div className="upload-foot"><span>Searchable PDFs work best right now.</span><button className="text-button" onClick={() => { setFile(null); setMarkdown(""); setError(""); setQualityWarning(""); }}>Clear selection</button></div>
+          <div className="upload-foot"><span>Searchable PDFs work best right now.</span><button className="text-button" onClick={() => { setFile(null); setMarkdown(""); setAssets([]); setError(""); setQualityWarning(""); }}>Clear selection</button></div>
           <button className="convert-button" disabled={!file || busy || health !== "online"} onClick={convert}>{busy ? <><span className="spinner" /> Converting document…</> : "Convert to Markdown"} <span>↗</span></button>
           {error && <div className="error-box" role="alert">{error}{requestId && <small>Reference: {requestId}</small>}</div>}
         </section>
@@ -218,12 +225,17 @@ export default function App() {
               <div className="mode-switch" role="tablist" aria-label="Output view">
                 <button role="tab" aria-selected={outputMode === "preview"} className={outputMode === "preview" ? "active" : ""} onClick={() => setOutputMode("preview")}>Preview</button>
                 <button role="tab" aria-selected={outputMode === "source"} className={outputMode === "source" ? "active" : ""} onClick={() => setOutputMode("source")}>Markdown source</button>
+                <button role="tab" aria-selected={outputMode === "assets"} className={outputMode === "assets" ? "active" : ""} onClick={() => setOutputMode("assets")}>Assets ({assets.length})</button>
               </div>
-              <span>{outputMode === "preview" ? "Rendered document" : "Raw Markdown"}</span>
+              <span>{outputMode === "preview" ? "Rendered document" : outputMode === "source" ? "Raw Markdown" : "Extracted files"}</span>
             </div>
             {outputMode === "preview"
               ? <article className="markdown-preview"><ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown></article>
-              : <pre className="markdown-output">{markdown}</pre>}
+              : outputMode === "source"
+                ? <pre className="markdown-output">{markdown}</pre>
+                : assets.length > 0
+                  ? <div className="asset-grid">{assets.map((asset) => <article className="asset-card" key={`${asset.file_name}-${asset.page_number}`}><img src={`data:${asset.mime_type};base64,${asset.data_base64}`} alt={asset.file_name} loading="lazy" /><div><strong>{asset.file_name.split("/").pop()}</strong><span>Page {asset.page_number} · {asset.mime_type} · {(asset.byte_count / 1024).toFixed(1)} KB</span></div></article>)}</div>
+                  : <div className="empty-assets"><strong>No extracted assets</strong><span>This PDF did not contain any images that PaperFlow could extract.</span></div>}
             {requestId && <p className="trace-id">Trace ID <code>{requestId}</code> · Share this ID when reporting a conversion issue.</p>}
           </> : null}
         </section>}
