@@ -184,6 +184,7 @@ pub fn convert_pdf_with_options(
         page_count: page_markdown.len(),
         warnings,
         assets: render::summarize_assets(&assets),
+        asset_files: assets,
     })
 }
 

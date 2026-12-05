@@ -7,6 +7,7 @@ use axum::{
     Router,
 };
 use std::time::Instant;
+use base64::Engine as _;
 use tower_http::services::ServeDir;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
@@ -16,6 +17,22 @@ const MIN_EXPECTED_TEXT_PER_PAGE: usize = 10;
 
 async fn health() -> &'static str {
     "PaperFlow API is running"
+}
+
+#[derive(serde::Serialize)]
+struct AssetResponse {
+    file_name: String,
+    mime_type: String,
+    page_number: usize,
+    byte_count: usize,
+    data_base64: String,
+}
+
+#[derive(serde::Serialize)]
+struct ConvertResponse {
+    markdown: String,
+    page_count: usize,
+    assets: Vec<AssetResponse>,
 }
 
 async fn convert_pdf_handler(
@@ -30,15 +47,8 @@ async fn convert_pdf_handler(
     let started = Instant::now();
 
     if byte_count == 0 {
-        tracing::warn!(
-            event = "conversion.rejected",
-            request_id,
-            reason = "empty_upload"
-        );
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "The uploaded file is empty.".into(),
-        ));
+        tracing::warn!(event = "conversion.rejected", request_id, reason = "empty_upload");
+        return Err((StatusCode::BAD_REQUEST, "The uploaded file is empty.".into()));
     }
 
     tracing::info!(
@@ -51,20 +61,30 @@ async fn convert_pdf_handler(
             .unwrap_or("unknown")
     );
 
-    match paperflow_core::convert_pdf(&body) {
-        Ok(conversion) => {
+    let options = paperflow_core::ConversionOptions {
+        extract_images: true,
+        ..paperflow_core::ConversionOptions::default()
+    };
+
+    match paperflow_core::convert_pdf_with_options(&body, &options) {
+        Ok(report) => {
             let elapsed_ms = started.elapsed().as_millis() as u64;
-            let output_bytes = conversion.markdown.len();
-            let expected_minimum = conversion
-                .page_count
-                .saturating_mul(MIN_EXPECTED_TEXT_PER_PAGE);
-            let low_content = conversion.page_count > 0 && output_bytes < expected_minimum;
+            let output_bytes = report.markdown.len();
+            let expected_minimum = report.page_count.saturating_mul(MIN_EXPECTED_TEXT_PER_PAGE);
+            let low_content = report.page_count > 0 && output_bytes < expected_minimum;
+            let assets = report.asset_files.into_iter().map(|asset| AssetResponse {
+                file_name: asset.relative_path,
+                mime_type: asset.mime_type,
+                page_number: asset.page_number,
+                byte_count: asset.data.len(),
+                data_base64: base64::engine::general_purpose::STANDARD.encode(asset.data),
+            }).collect::<Vec<_>>();
 
             if low_content {
                 tracing::warn!(
                     event = "conversion.low_content",
                     request_id,
-                    page_count = conversion.page_count,
+                    page_count = report.page_count,
                     output_bytes,
                     expected_minimum_bytes = expected_minimum,
                     reason = "output_below_minimum_text_threshold"
@@ -75,23 +95,30 @@ async fn convert_pdf_handler(
                 event = "conversion.completed",
                 request_id,
                 upload_bytes = byte_count,
-                page_count = conversion.page_count,
+                page_count = report.page_count,
                 output_bytes,
+                asset_count = assets.len(),
                 elapsed_ms,
                 low_content
             );
 
+            let payload = ConvertResponse {
+                markdown: report.markdown,
+                page_count: report.page_count,
+                assets,
+            };
+            let response_bytes = serde_json::to_vec(&payload).map_err(|error| {
+                tracing::error!(event = "response.serialize_failed", request_id, error = %error);
+                (StatusCode::INTERNAL_SERVER_ERROR, "Could not serialize conversion response.".into())
+            })?;
             let mut response = Response::builder()
                 .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, "text/markdown; charset=utf-8")
-                .header("x-paperflow-page-count", conversion.page_count.to_string())
-                .body(Body::from(conversion.markdown))
+                .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+                .header("x-paperflow-page-count", report.page_count.to_string())
+                .body(Body::from(response_bytes))
                 .map_err(|error| {
                     tracing::error!(event = "response.build_failed", request_id, error = %error);
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Could not build conversion response.".into(),
-                    )
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Could not build conversion response.".into())
                 })?;
 
             if low_content {

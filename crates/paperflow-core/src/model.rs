@@ -144,12 +144,14 @@ pub struct ImageAsset {
     pub caption: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ConversionReport {
     pub markdown: String,
     pub page_count: usize,
     pub warnings: Vec<ConversionWarning>,
     pub assets: Vec<AssetSummary>,
+    /// Extracted image bytes for API clients that package downloadable assets.
+    pub asset_files: Vec<ImageAsset>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
